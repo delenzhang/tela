@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="color-scheme" content="dark" />
+  <meta name="theme-color" content="#12100e" />
+  <title>Tela Prompt Studio</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="atmosphere" aria-hidden="true"></div>
+  <main class="stage">
+    <header class="brand">
+      <p class="brand-mark">Tela</p>
+      <h1>Prompt Studio</h1>
+      <p class="lede">输入一段画面描述，点生成即可出片。生成中按钮会锁定，历史记录保留在本页。</p>
+    </header>
+
+    <section class="composer" aria-label="生成面板">
+      <label class="field-label" for="prompt">Prompt</label>
+      <textarea
+        id="prompt"
+        rows="8"
+        placeholder="例：黄仁勋和特朗普在木质舞台上跳欢快双人舞，全身入镜，暖色追光，电影感宽镜头……"
+      ></textarea>
+
+      <div class="controls">
+        <label>
+          分辨率
+          <select id="sizePreset">
+            <option value="640x384">640×384 · 0.23MP · 快速预览</option>
+            <option value="768x448" selected>768×448 · 0.33MP · 推荐（8GB 均衡）</option>
+            <option value="832x480">832×480 · 0.38MP · 480p</option>
+            <option value="1024x576">1024×576 · 0.56MP · 横屏</option>
+            <option value="576x1024">576×1024 · 0.56MP · 竖屏</option>
+            <option value="736x1024">736×1024 · 0.72MP · 竖屏</option>
+            <option value="1280x704">1280×704 · 0.86MP · 720p 横屏</option>
+            <option value="1280x736">1280×736 · 0.90MP · 横屏</option>
+            <option value="736x1312">736×1312 · 0.92MP · 官方常用</option>
+            <option value="1024x1024">1024×1024 · 1.00MP · 方形</option>
+            <option value="1536x864">1536×864 · 1.27MP · 高清横屏</option>
+            <option value="1920x1080">1920×1080 · 1080p</option>
+            <option value="0.38mp">0.38mp · 自动计算</option>
+            <option value="0.57mp">0.57mp · 自动计算</option>
+            <option value="0.92mp">0.92mp · 官方默认像素量</option>
+            <option value="__custom__">自定义…</option>
+          </select>
+          <input id="sizeCustom" class="custom-input hidden" type="text" placeholder="输入 WxH（32 倍数）或 Xmp，如 1280x704" />
+          <small class="field-hint">支持下拉直选，或选「自定义…」输入 WxH / Xmp</small>
+        </label>
+        <label>
+          时长 / 帧数
+          <select id="framesPreset">
+            <option value="22">约 1 秒 · 22 帧（极快试错）</option>
+            <option value="39">约 1.6 秒 · 39 帧（快速预览）</option>
+            <option value="56">约 2.3 秒 · 56 帧（8GB 均衡）</option>
+            <option value="73" selected>约 3 秒 · 73 帧（标准推荐）</option>
+            <option value="124">约 5 秒 · 124 帧</option>
+            <option value="141">约 6 秒 · 141 帧</option>
+            <option value="243">约 10 秒 · 243 帧（分段窗口）</option>
+            <option value="362">约 15 秒 · 362 帧（分段窗口）</option>
+            <option value="481">约 20 秒 · 481 帧（分段窗口）</option>
+            <option value="719">约 30 秒 · 719 帧（分段窗口）</option>
+            <option value="1433">约 60 秒 · 1433 帧（最大时长）</option>
+            <option value="__custom__">自定义帧数…</option>
+          </select>
+          <input id="framesCustom" class="custom-input hidden" type="number" min="5" max="1433" step="1" placeholder="输入 5..1433 帧（24fps）" />
+          <small class="field-hint">24fps，最大 60 秒（1433 帧）；>6 秒自动分段防爆显存</small>
+        </label>
+        <label>
+          Seed
+          <select id="seedPreset">
+            <option value="-1" selected>-1 · 每次随机（推荐）</option>
+            <option value="0">0 · 固定种子</option>
+            <option value="42">42 · 固定种子</option>
+            <option value="2026">2026 · 固定种子</option>
+            <option value="__custom__">自定义…</option>
+          </select>
+          <input id="seedCustom" class="custom-input hidden" type="number" step="1" placeholder="输入任意整数" />
+          <small class="field-hint">-1 为随机，也可自定义整数复现</small>
+        </label>
+        <label>
+          音频
+          <select id="audio">
+            <option value="none" selected>无声（更快）</option>
+            <option value="generate">生成环境音</option>
+          </select>
+          <small class="field-hint">仅支持无声或生成环境音</small>
+        </label>
+      </div>
+
+      <div class="action-row">
+        <button id="generate" type="button">生成视频</button>
+        <p id="statusText" class="status-text">空闲，可开始生成</p>
+      </div>
+      <div class="progress-track" aria-hidden="true">
+        <div id="progressBar" class="progress-bar"></div>
+      </div>
+    </section>
+
+    <section class="history" aria-label="生成历史">
+      <div class="history-head">
+        <h2>生成历史</h2>
+        <p id="historyCount">0 条</p>
+      </div>
+      <div id="historyList" class="history-list"></div>
+    </section>
+  </main>
+
+  <script src="/app.js"></script>
+</body>
+</html>
