@@ -167,6 +167,103 @@ input:focus {
   margin-top: 14px;
 }
 
+.ref-uploader {
+  margin-top: 14px;
+  padding: 12px 14px;
+  border: 1px dashed var(--line);
+  border-radius: 14px;
+  background: rgba(8, 7, 6, 0.35);
+  display: grid;
+  gap: 10px;
+}
+
+.ref-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.ref-title {
+  margin: 0;
+}
+
+.ref-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ref-pick-btn,
+.ref-clear-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid rgba(224, 138, 60, 0.45);
+  background: rgba(224, 138, 60, 0.12);
+  color: var(--ink);
+  border-radius: 999px;
+  padding: 7px 14px;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.ref-clear-btn {
+  border-color: var(--line);
+  background: transparent;
+  color: var(--muted);
+}
+
+.ref-preview {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.ref-card {
+  position: relative;
+  width: 96px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+  background: #0b0907;
+}
+
+.ref-card img {
+  display: block;
+  width: 96px;
+  height: 96px;
+  object-fit: cover;
+}
+
+.ref-card-tag {
+  padding: 4px 6px;
+  font-size: 11px;
+  color: var(--muted);
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ref-card-del {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.72);
+  color: #fff;
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+
 .controls label {
   display: grid;
   gap: 8px;
@@ -241,9 +338,9 @@ input:focus {
 
 .progress-track {
   margin-top: 16px;
-  height: 4px;
+  height: 6px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.06);
+  background: rgba(255, 255, 255, 0.08);
   overflow: hidden;
 }
 
@@ -251,12 +348,128 @@ input:focus {
   width: 0%;
   height: 100%;
   background: linear-gradient(90deg, var(--accent-2), var(--accent));
-  transition: width 400ms ease;
+  transition: width 350ms ease;
 }
 
 .progress-bar.indeterminate {
   width: 35%;
   animation: slide 1.2s ease-in-out infinite;
+}
+
+.active-panel {
+  margin-top: clamp(18px, 3vw, 24px);
+  padding: var(--pad);
+  border: 1px solid rgba(224, 138, 60, 0.35);
+  border-radius: var(--radius);
+  background:
+    linear-gradient(180deg, rgba(224, 138, 60, 0.08), transparent 60%),
+    rgba(24, 20, 16, 0.85);
+  box-shadow: var(--shadow);
+  display: grid;
+  gap: 12px;
+}
+
+.active-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.active-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.active-stage {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.active-metrics {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.metric-percent {
+  font-size: clamp(22px, 4.5vw, 28px);
+  font-weight: 700;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.metric-elapsed {
+  font-size: 14px;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.metric-sub {
+  font-size: 13px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.active-track {
+  margin-top: 0;
+  height: 8px;
+}
+
+.queue-section {
+  margin-top: clamp(22px, 3.5vw, 30px);
+}
+
+.queue-list {
+  display: grid;
+  gap: 10px;
+}
+
+.queue-item {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 14px var(--pad);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: rgba(20, 17, 14, 0.72);
+}
+
+.queue-main {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+
+.queue-remove {
+  appearance: none;
+  border: 1px solid rgba(214, 91, 75, 0.4);
+  background: transparent;
+  color: var(--danger);
+  border-radius: 999px;
+  padding: 8px 14px;
+  min-height: 38px;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  flex: 0 0 auto;
+}
+
+.queue-remove:hover {
+  background: rgba(214, 91, 75, 0.12);
+}
+
+.badge.queued {
+  color: #e6c67c;
+  border-color: rgba(230, 198, 124, 0.35);
 }
 
 .history {

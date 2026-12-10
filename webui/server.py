@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Local tela prompt studio: prompt in, video out, history on page."""
+"""Local tela prompt studio: queued video generation with live progress & history."""
 
 from __future__ import annotations
 
+import base64
 import json
 import os
 import re
@@ -22,15 +23,31 @@ REPO = ROOT.parent
 STATIC = ROOT / "static"
 OUTPUTS = ROOT / "outputs"
 DATA = ROOT / "data"
+REFS = DATA / "refs"
 HISTORY_FILE = DATA / "history.json"
 
 TELA_EXE = Path(os.environ.get("TELA_EXE", REPO / "dist" / "tela" / "bin" / "tela.exe"))
 MODELS_DIR = Path(os.environ.get("TELA_MODELS", REPO / "models"))
 HOST = os.environ.get("TELA_WEBUI_HOST", "0.0.0.0")
 PORT = int(os.environ.get("TELA_WEBUI_PORT", "7860"))
-DEFAULT_SIZE = os.environ.get("TELA_WEBUI_SIZE", "768x448")
-DEFAULT_FRAMES = int(os.environ.get("TELA_WEBUI_FRAMES", "73"))
+DEFAULT_SIZE = os.environ.get("TELA_WEBUI_SIZE", "1080x1920")
+DEFAULT_FRAMES = int(os.environ.get("TELA_WEBUI_FRAMES", "141"))
 VRAM_BUDGET = os.environ.get("TELA_WEBUI_VRAM", "8gb")
+
+CHECKPOINT = "minimax-h3-ref2va-int4.safetensors"
+LORA = "pika_h3_flex_ref2va_v1_bf16.safetensors:1.0:branch"
+
+lock = threading.Lock()
+queue_cond = threading.Condition(lock)
+state: dict[str, Any] = {
+    "busy": False,
+    "current": None,
+    "queue": [],
+    "history": [],
+}
+
+RE_WINDOW_STEP = re.compile(r"window_step\s+window=(\d+)/(\d+)\s+step=(\d+)/(\d+)")
+RE_CONTEXT_WIN = re.compile(r"context_window\b.*\bwindows=(\d+)")
 
 
 def lan_urls(port: int) -> list[str]:
@@ -45,20 +62,11 @@ def lan_urls(port: int) -> list[str]:
         pass
     return urls
 
-CHECKPOINT = "minimax-h3-ref2va-int4.safetensors"
-LORA = "pika_h3_flex_ref2va_v1_bf16.safetensors:1.0:branch"
-
-lock = threading.Lock()
-state: dict[str, Any] = {
-    "busy": False,
-    "current": None,
-    "history": [],
-}
-
 
 def ensure_dirs() -> None:
     OUTPUTS.mkdir(parents=True, exist_ok=True)
     DATA.mkdir(parents=True, exist_ok=True)
+    REFS.mkdir(parents=True, exist_ok=True)
     STATIC.mkdir(parents=True, exist_ok=True)
 
 
@@ -80,11 +88,28 @@ def save_history(items: list[dict[str, Any]]) -> None:
 
 
 def public_status() -> dict[str, Any]:
+    now = time.time()
     with lock:
+        current = None
+        if state["current"] is not None:
+            current = dict(state["current"])
+            started_ts = current.get("started_at_ts")
+            if started_ts is not None:
+                current["elapsed_s"] = round(max(0.0, now - started_ts), 1)
+            current.pop("started_at_ts", None)
+        queue_items = [
+            {k: v for k, v in item.items() if k != "started_at_ts"}
+            for item in state["queue"]
+        ]
+        history_items = [
+            {k: v for k, v in item.items() if k != "started_at_ts"}
+            for item in state["history"]
+        ]
         return {
             "busy": state["busy"],
-            "current": state["current"],
-            "history": list(state["history"]),
+            "current": current,
+            "queue": queue_items,
+            "history": history_items,
             "defaults": {
                 "size": DEFAULT_SIZE,
                 "frames": DEFAULT_FRAMES,
@@ -95,7 +120,50 @@ def public_status() -> dict[str, Any]:
         }
 
 
-def start_job(prompt: str, size: str, frames: int, seed: int, audio: str) -> dict[str, Any]:
+def save_ref_images(job_id: str, raw_refs: Any) -> list[str]:
+    if not raw_refs:
+        return []
+    if not isinstance(raw_refs, list):
+        raise ValueError("refs 必须是数组")
+    if len(raw_refs) > 4:
+        raise ValueError("最多上传 4 张人脸参考图")
+    ext_map = {
+        "image/png": ".png",
+        "image/jpeg": ".jpg",
+        "image/jpg": ".jpg",
+        "image/webp": ".webp",
+        "image/bmp": ".bmp",
+    }
+    saved: list[str] = []
+    for idx, item in enumerate(raw_refs, start=1):
+        data_url = item.get("data_url") if isinstance(item, dict) else str(item)
+        if not isinstance(data_url, str) or not data_url.startswith("data:image/"):
+            raise ValueError(f"第 {idx} 张参考图格式无效")
+        m = re.match(r"^data:(image/[a-zA-Z0-9.+-]+);base64,(.+)$", data_url, re.DOTALL)
+        if not m:
+            raise ValueError(f"第 {idx} 张参考图不是有效的 base64 图片")
+        mime = m.group(1).lower()
+        ext = ext_map.get(mime)
+        if not ext:
+            raise ValueError(f"不支持的图片格式: {mime}（仅支持 png/jpg/webp/bmp）")
+        raw_bytes = base64.b64decode(m.group(2))
+        if len(raw_bytes) > 15 * 1024 * 1024:
+            raise ValueError(f"第 {idx} 张参考图超过 15MB 限制")
+        filename = f"{job_id}_ref{idx}{ext}"
+        dest = REFS / filename
+        dest.write_bytes(raw_bytes)
+        saved.append(filename)
+    return saved
+
+
+def enqueue_job(
+    prompt: str,
+    size: str,
+    frames: int,
+    seed: int,
+    audio: str,
+    raw_refs: Any = None,
+) -> tuple[dict[str, Any], int]:
     prompt = prompt.strip()
     if not prompt:
         raise ValueError("请输入 prompt")
@@ -104,46 +172,103 @@ def start_job(prompt: str, size: str, frames: int, seed: int, audio: str) -> dic
     if not MODELS_DIR.exists():
         raise FileNotFoundError(f"找不到模型目录: {MODELS_DIR}")
 
-    with lock:
-        if state["busy"]:
-            raise RuntimeError("当前正在生成，请稍后再试")
-        job_id = time.strftime("%Y%m%d_%H%M%S") + "_" + uuid.uuid4().hex[:8]
-        job = {
-            "id": job_id,
-            "prompt": prompt,
-            "size": size,
-            "frames": frames,
-            "seed": seed,
-            "audio": audio,
-            "status": "running",
-            "created_at": int(time.time()),
-            "started_at": int(time.time()),
-            "finished_at": None,
-            "elapsed_s": None,
-            "error": None,
-            "video_url": None,
-            "filename": None,
-        }
-        state["busy"] = True
-        state["current"] = job
-        # Optimistic history entry while running.
-        state["history"] = [job, *[h for h in state["history"] if h.get("id") != job_id]]
-        save_history(state["history"])
+    job_id = time.strftime("%Y%m%d_%H%M%S") + "_" + uuid.uuid4().hex[:8]
+    ref_files = save_ref_images(job_id, raw_refs)
+    job: dict[str, Any] = {
+        "id": job_id,
+        "prompt": prompt,
+        "size": size,
+        "frames": frames,
+        "seed": seed,
+        "audio": audio,
+        "ref_files": ref_files,
+        "ref_count": len(ref_files),
+        "status": "queued",
+        "progress": 0,
+        "stage": "排队等待中",
+        "created_at": int(time.time()),
+        "started_at": None,
+        "started_at_ts": None,
+        "finished_at": None,
+        "elapsed_s": 0.0,
+        "error": None,
+        "video_url": None,
+        "filename": None,
+    }
+    with queue_cond:
+        state["queue"].append(job)
+        pos = len(state["queue"])
+        queue_cond.notify()
+    return {k: v for k, v in job.items() if k != "started_at_ts"}, pos
 
-    thread = threading.Thread(
-        target=run_job,
-        args=(job_id, prompt, size, frames, seed, audio),
-        daemon=True,
-    )
-    thread.start()
-    return job
+
+def update_progress(job_id: str, progress: int | None = None, stage: str | None = None) -> None:
+    with lock:
+        cur = state["current"]
+        if not cur or cur.get("id") != job_id:
+            return
+        if progress is not None:
+            cur["progress"] = max(cur.get("progress", 0), min(99, int(progress)))
+        if stage is not None:
+            cur["stage"] = stage
+
+
+def parse_tela_line(job_id: str, line: str, has_crop: bool) -> None:
+    s = line.strip()
+    if not s:
+        return
+    if s.startswith("w4a4 self-contained") or s.startswith("dit_load"):
+        update_progress(job_id, 5, "加载 DiT 模型权重")
+        return
+    if s.startswith("lora_branch attached") or "sfumato - tela" in s:
+        update_progress(job_id, 10, "模型就绪，准备编码提示词")
+        return
+    if s.startswith("text_encoder") or s.startswith("text_weights"):
+        update_progress(job_id, 14, "编码提示词中")
+        return
+    if s.startswith("codecs evicted text_encoder"):
+        update_progress(job_id, 18, "提示词编码完成，准备采样")
+        return
+    m_win = RE_CONTEXT_WIN.search(s)
+    if m_win:
+        total_w = int(m_win.group(1))
+        update_progress(job_id, 19, f"准备分段采样（共 {total_w} 个窗口）")
+        return
+    if s.startswith("dit_stream"):
+        update_progress(job_id, 20, "视频扩散采样中")
+        return
+    m_step = RE_WINDOW_STEP.search(s)
+    if m_step:
+        w, total_w, step, total_s = (int(x) for x in m_step.groups())
+        total_steps = max(1, total_w * total_s)
+        done_steps = (w - 1) * total_s + step
+        # Sampling occupies 20% -> 88%
+        pct = 20 + int(round(68.0 * done_steps / total_steps))
+        update_progress(job_id, pct, f"采样中 · 窗口 {w}/{total_w} · 第 {step}/{total_s} 步")
+        return
+    if s.startswith("video_vae loaded") or s.startswith("decode video_vae"):
+        update_progress(job_id, 90, "VAE 视频解码中")
+        return
+    if s.startswith("stages ") or s.startswith("clip i="):
+        if has_crop:
+            update_progress(job_id, 94, "视频解码完成，准备裁剪尺寸")
+        else:
+            update_progress(job_id, 97, "正在封装 MP4")
+        return
 
 
 def align_up_32(value: int) -> int:
     return ((value + 31) // 32) * 32
 
 
-def run_job(job_id: str, prompt: str, size: str, frames: int, seed: int, audio: str) -> None:
+def run_job(job: dict[str, Any]) -> None:
+    job_id = str(job["id"])
+    prompt = str(job["prompt"])
+    size = str(job["size"])
+    frames = int(job["frames"])
+    seed = int(job["seed"])
+    audio = str(job["audio"])
+
     out_path = OUTPUTS / f"{job_id}.mp4"
     raw_out_path = out_path
     target_wh: tuple[int, int] | None = None
@@ -156,11 +281,28 @@ def run_job(job_id: str, prompt: str, size: str, frames: int, seed: int, audio: 
             render_size = f"{rw}x{rh}"
             target_wh = (tw, th)
             raw_out_path = OUTPUTS / f"{job_id}_raw.mp4"
+
     prompt_path = DATA / f"{job_id}_prompt.txt"
     log_path = DATA / f"{job_id}.log"
     started = time.time()
+    has_crop = target_wh is not None
+    ref_files: list[str] = list(job.get("ref_files") or [])
+    ref_args: list[str] = []
+    for rf in ref_files:
+        ref_path = REFS / rf
+        if ref_path.exists():
+            ref_args.extend(["--ref", f"{ref_path}:0.35mp"])
+
+    effective_prompt = prompt
+    if ref_args and "<Picture 1>" not in effective_prompt:
+        pic_tags = ", ".join(f"<Picture {i}>" for i in range(1, len(ref_files) + 1))
+        effective_prompt = (
+            f"{effective_prompt}\n\n"
+            f"Keep the person's exact face, facial features, hair, and identity from {pic_tags}."
+        )
+
     try:
-        prompt_path.write_text(prompt, encoding="utf-8")
+        prompt_path.write_text(effective_prompt, encoding="utf-8")
         cmd = [
             str(TELA_EXE),
             "render",
@@ -192,6 +334,7 @@ def run_job(job_id: str, prompt: str, size: str, frames: int, seed: int, audio: 
             str(seed),
             "--preview",
             "off",
+            *ref_args,
             *(
                 ["--window-frames", "90", "--window-overlap", "22", "--window-blend", "auto"]
                 if frames > 141
@@ -202,18 +345,31 @@ def run_job(job_id: str, prompt: str, size: str, frames: int, seed: int, audio: 
             "-o",
             str(raw_out_path),
         ]
+        update_progress(job_id, 2, "启动渲染引擎")
+        returncode = -1
         with log_path.open("w", encoding="utf-8", errors="replace") as log:
             log.write("CMD: " + " ".join(cmd) + "\n\n")
             log.flush()
-            proc = subprocess.run(
+            proc = subprocess.Popen(
                 cmd,
-                stdout=log,
+                stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
                 cwd=str(REPO),
-                check=False,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                bufsize=1,
             )
-            if proc.returncode == 0 and raw_out_path.exists() and target_wh is not None:
+            assert proc.stdout is not None
+            for line in proc.stdout:
+                log.write(line)
+                log.flush()
+                parse_tela_line(job_id, line, has_crop)
+            returncode = proc.wait()
+
+            if returncode == 0 and raw_out_path.exists() and target_wh is not None:
                 tw, th = target_wh
+                update_progress(job_id, 96, f"裁剪输出为 {tw}×{th}")
                 ff_cmd = [
                     "ffmpeg",
                     "-y",
@@ -233,16 +389,18 @@ def run_job(job_id: str, prompt: str, size: str, frames: int, seed: int, audio: 
                 ]
                 log.write("\nPOST-CROP: " + " ".join(ff_cmd) + "\n")
                 log.flush()
-                proc = subprocess.run(
+                ff_proc = subprocess.run(
                     ff_cmd,
                     stdout=log,
                     stderr=subprocess.STDOUT,
                     cwd=str(REPO),
                     check=False,
                 )
+                returncode = ff_proc.returncode
+
         elapsed = round(time.time() - started, 2)
-        if proc.returncode != 0 or not out_path.exists():
-            err = f"生成失败 (exit={proc.returncode})"
+        if returncode != 0 or not out_path.exists():
+            err = f"生成失败 (exit={returncode})"
             if log_path.exists():
                 tail = log_path.read_text(encoding="utf-8", errors="replace")[-1200:]
                 err = err + "\n" + tail
@@ -280,29 +438,37 @@ def finish_job(
 ) -> None:
     with lock:
         current = state["current"]
-        if not current or current.get("id") != job_id:
-            # Update history entry if present.
-            for item in state["history"]:
-                if item.get("id") == job_id:
-                    item["status"] = "done" if ok else "error"
-                    item["finished_at"] = int(time.time())
-                    item["elapsed_s"] = elapsed
-                    item["error"] = error
-                    item["filename"] = filename
-                    item["video_url"] = video_url
-                    break
-        else:
+        if current and current.get("id") == job_id:
             current["status"] = "done" if ok else "error"
+            current["progress"] = 100 if ok else current.get("progress", 0)
+            current["stage"] = "完成" if ok else "失败"
             current["finished_at"] = int(time.time())
             current["elapsed_s"] = elapsed
             current["error"] = error
             current["filename"] = filename
             current["video_url"] = video_url
-            # Replace the optimistic entry.
-            state["history"] = [current, *[h for h in state["history"] if h.get("id") != job_id]]
+            record = {k: v for k, v in current.items() if k != "started_at_ts"}
+            state["history"] = [record, *[h for h in state["history"] if h.get("id") != job_id]]
             state["current"] = None
         state["busy"] = False
         save_history(state["history"])
+
+
+def worker_loop() -> None:
+    while True:
+        with queue_cond:
+            while not state["queue"]:
+                queue_cond.wait()
+            job = state["queue"].pop(0)
+            now = time.time()
+            job["status"] = "running"
+            job["started_at"] = int(now)
+            job["started_at_ts"] = now
+            job["progress"] = 1
+            job["stage"] = "准备启动"
+            state["current"] = job
+            state["busy"] = True
+        run_job(job)
 
 
 def parse_json_body(handler: SimpleHTTPRequestHandler) -> dict[str, Any]:
@@ -393,12 +559,17 @@ class Handler(SimpleHTTPRequestHandler):
                             break
                         self.wfile.write(chunk)
                         remaining -= len(chunk)
-            except (BrokenPipeError, ConnectionResetError):
+            except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
                 pass
             return
         if path in ("/", "/index.html"):
             self.path = "/index.html"
         return SimpleHTTPRequestHandler.do_GET(self)
+
+    def end_headers(self) -> None:
+        if not self.path.startswith("/outputs/") and not self.path.startswith("/api/"):
+            self.send_header("Cache-Control", "no-cache, must-revalidate")
+        super().end_headers()
 
     def do_POST(self) -> None:  # noqa: N802
         parsed = urlparse(self.path)
@@ -431,14 +602,27 @@ class Handler(SimpleHTTPRequestHandler):
             audio = str(body.get("audio") or "none").strip().lower()
             if audio not in {"none", "generate"}:
                 raise ValueError("audio 仅支持 none 或 generate")
-            job = start_job(prompt, size, frames, seed, audio)
-            send_json(self, 200, {"ok": True, "job": job})
+            job, pos = enqueue_job(prompt, size, frames, seed, audio, body.get("refs"))
+            send_json(self, 200, {"ok": True, "job": job, "queue_position": pos})
         except Exception as exc:  # noqa: BLE001
             send_json(self, 400, {"ok": False, "error": str(exc)})
 
     def do_DELETE(self) -> None:  # noqa: N802
         parsed = urlparse(self.path)
         path = unquote(parsed.path)
+
+        m_q = re.fullmatch(r"/api/queue/([A-Za-z0-9._-]+)", path)
+        if m_q:
+            job_id = m_q.group(1)
+            with lock:
+                before = len(state["queue"])
+                state["queue"] = [it for it in state["queue"] if it.get("id") != job_id]
+                if len(state["queue"]) == before:
+                    send_json(self, 404, {"ok": False, "error": "队列中找不到该任务（可能已开始生成）"})
+                    return
+            send_json(self, 200, {"ok": True})
+            return
+
         m = re.fullmatch(r"/api/history/([A-Za-z0-9._-]+)", path)
         if not m:
             send_json(self, 404, {"ok": False, "error": "未知接口"})
@@ -473,10 +657,9 @@ def main() -> None:
     ensure_dirs()
     with lock:
         state["history"] = load_history()
-        # Recover any orphaned "running" entries after crash/restart.
         changed = False
         for item in state["history"]:
-            if item.get("status") == "running":
+            if item.get("status") in ("running", "queued"):
                 item["status"] = "error"
                 item["error"] = "服务重启，上次任务中断"
                 item["finished_at"] = int(time.time())
@@ -488,6 +671,8 @@ def main() -> None:
         print(f"[webui] WARNING: tela exe missing: {TELA_EXE}")
     if not MODELS_DIR.exists():
         print(f"[webui] WARNING: models dir missing: {MODELS_DIR}")
+
+    threading.Thread(target=worker_loop, daemon=True).start()
 
     server = ThreadingHTTPServer((HOST, PORT), Handler)
     urls = lan_urls(PORT)
