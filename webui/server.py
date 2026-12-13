@@ -198,7 +198,7 @@ REF_HINTS = {
 }
 
 
-REF_FALLBACK = {"face": "the model", "body": "the supermodel"}
+REF_FALLBACK = {"face": "a real woman appearing on camera", "body": "a real woman appearing on camera"}
 
 
 def ref_kinds_of(job: dict[str, Any]) -> list[str]:
