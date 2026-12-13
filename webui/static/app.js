@@ -1,9 +1,9 @@
 const $ = (id) => document.getElementById(id);
 
 const promptEl = $("prompt");
-const refInputEl = $("refInput");
-const refPreviewEl = $("refPreview");
-const refClearEl = $("refClear");
+const promptTemplateEl = $("promptTemplate");
+const promptReloadEl = $("promptReload");
+const promptStyleEl = $("promptStyle");
 const sizePresetEl = $("sizePreset");
 const sizeCustomEl = $("sizeCustom");
 const framesPresetEl = $("framesPreset");
@@ -11,6 +11,11 @@ const framesCustomEl = $("framesCustom");
 const seedPresetEl = $("seedPreset");
 const seedCustomEl = $("seedCustom");
 const audioEl = $("audio");
+const qualityEl = $("quality");
+const promptNegEl = $("promptNeg");
+const promptNegHint = $("promptNegHint");
+const renderModeEl = $("renderMode");
+const renderModeHint = $("renderModeHint");
 const generateBtn = $("generate");
 const statusText = $("statusText");
 
@@ -23,6 +28,7 @@ const activeElapsedEl = $("activeElapsed");
 const activeBarEl = $("activeBar");
 const activeMetaEl = $("activeMeta");
 const activePromptEl = $("activePrompt");
+const activeNegEl = $("activeNeg");
 
 const queueSection = $("queueSection");
 const queueCountEl = $("queueCount");
@@ -34,7 +40,94 @@ const historyCount = $("historyCount");
 let pollTimer = null;
 let submitting = false;
 let lastQueueSig = "";
-let selectedRefs = [];
+const MAX_REFS = 4;
+const REF_KINDS = { face: { label: "人脸", tag: "Face" }, body: { label: "身材", tag: "Body" } };
+const refGroups = Object.fromEntries(
+  Array.from(document.querySelectorAll("[data-ref-kind]"), (root) => [
+    root.dataset.refKind,
+    {
+      items: [],
+      input: root.querySelector("[data-ref-input]"),
+      preview: root.querySelector("[data-ref-preview]"),
+      clear: root.querySelector("[data-ref-clear]"),
+    },
+  ])
+);
+let promptTemplates = new Map();
+let styleTouched = false;
+let styleTemplate = "";
+
+promptStyleEl.addEventListener("change", () => {
+  styleTouched = true;
+});
+
+function syncStyleOptions(tpl) {
+  const styles = tpl?.styles || [];
+  if ((tpl?.name || "") !== styleTemplate) {
+    styleTouched = false;
+    styleTemplate = tpl?.name || "";
+  }
+  const keep = promptStyleEl.value;
+  promptStyleEl.innerHTML =
+    `<option value="">随机国家</option>` +
+    styles.map((s) => `<option value="${escapeHtml(s.key)}">${escapeHtml(s.label)}</option>`).join("");
+  const fallback = !styleTouched && styles.some((s) => s.key === tpl?.default_style) ? tpl.default_style : "";
+  promptStyleEl.value = styles.some((s) => s.key === keep) ? keep : fallback;
+  promptStyleEl.classList.toggle("hidden", !styles.length);
+}
+
+function applyPromptTemplate(name) {
+  const tpl = promptTemplates.get(name);
+  syncStyleOptions(tpl);
+  if (!tpl) return;
+  promptEl.value = tpl.prompt;
+  if (tpl.prompt_neg) promptNegEl.value = tpl.prompt_neg;
+}
+
+function pickRandom(list) {
+  return list[Math.floor(Math.random() * list.length)];
+}
+
+// Fills {var} placeholders from the selected template; one style is drawn per submit so outfit and scene match.
+function expandTemplateVars(prompt, neg) {
+  const tpl = promptTemplates.get(promptTemplateEl.value);
+  const vars = tpl?.vars || {};
+  const styles = tpl?.styles || [];
+  const style = promptStyleEl.value || (styles.length ? pickRandom(styles).key : "");
+  const picks = {};
+  const fill = (text) =>
+    text.replace(/\{(\w+)\}/g, (whole, name) => {
+      const options = vars[style]?.[name] || vars[""]?.[name];
+      if (!options) return whole;
+      picks[name] ??= pickRandom(options);
+      return picks[name];
+    });
+  const label = styles.find((s) => s.key === style)?.label || "";
+  return { prompt: fill(prompt), neg: fill(neg), label, used: Object.keys(picks).length > 0 };
+}
+
+async function loadPromptTemplates({ apply = true } = {}) {
+  const res = await fetch("/api/prompts", { cache: "no-store" });
+  if (!res.ok) throw new Error("无法读取提示词模板");
+  const data = await res.json();
+  const list = data.prompts || [];
+  promptTemplates = new Map(list.map((p) => [p.name, p]));
+  const keep = promptTemplateEl.value;
+  promptTemplateEl.innerHTML =
+    `<option value="">（手动输入）</option>` +
+    list.map((p) => `<option value="${escapeHtml(p.name)}">${escapeHtml(p.name)}.md</option>`).join("");
+  const pick = promptTemplates.has(keep) ? keep : promptTemplates.has(data.default) ? data.default : list[0]?.name || "";
+  promptTemplateEl.value = pick;
+  if (apply) applyPromptTemplate(pick);
+  return list.length;
+}
+
+promptTemplateEl.addEventListener("change", () => applyPromptTemplate(promptTemplateEl.value));
+promptReloadEl.addEventListener("click", () => {
+  loadPromptTemplates()
+    .then((n) => setStatusMessage(n ? `已从 input/prompt/ 重新加载 ${n} 个模板` : "input/prompt/ 下没有可用的 .md 模板"))
+    .catch((err) => setStatusMessage(err.message || String(err), { error: true }));
+});
 
 function readFileAsDataUrl(file) {
   return new Promise((resolve, reject) => {
@@ -45,65 +138,75 @@ function readFileAsDataUrl(file) {
   });
 }
 
-function renderRefPreviews() {
-  if (!selectedRefs.length) {
-    refPreviewEl.classList.add("hidden");
-    refClearEl.classList.add("hidden");
-    refPreviewEl.innerHTML = "";
-    return;
-  }
-  refPreviewEl.classList.remove("hidden");
-  refClearEl.classList.remove("hidden");
-  refPreviewEl.innerHTML = selectedRefs
+function totalRefs() {
+  return Object.values(refGroups).reduce((n, g) => n + g.items.length, 0);
+}
+
+function renderRefPreviews(kind) {
+  const group = refGroups[kind];
+  const has = group.items.length > 0;
+  group.preview.classList.toggle("hidden", !has);
+  group.clear.classList.toggle("hidden", !has);
+  group.preview.innerHTML = group.items
     .map(
       (item, idx) => `
       <div class="ref-card">
         <img src="${escapeHtml(item.data_url)}" alt="${escapeHtml(item.name)}" />
         <button type="button" class="ref-card-del" data-remove-ref="${idx}" title="移除">×</button>
-        <div class="ref-card-tag">&lt;Picture ${idx + 1}&gt;</div>
+        <div class="ref-card-tag">&lt;${REF_KINDS[kind].tag} ${idx + 1}&gt;</div>
       </div>
     `
     )
     .join("");
 }
 
-refInputEl.addEventListener("change", async () => {
-  const files = Array.from(refInputEl.files || []);
-  refInputEl.value = "";
-  if (!files.length) return;
-  for (const file of files) {
-    if (selectedRefs.length >= 4) {
-      setStatusMessage("最多支持 4 张人脸参考图", { error: true });
-      break;
+for (const [kind, group] of Object.entries(refGroups)) {
+  group.input.addEventListener("change", async () => {
+    const files = Array.from(group.input.files || []);
+    group.input.value = "";
+    for (const file of files) {
+      if (totalRefs() >= MAX_REFS) {
+        setStatusMessage(`人脸 + 身材参考图合计最多 ${MAX_REFS} 张`, { error: true });
+        break;
+      }
+      if (file.size > 15 * 1024 * 1024) {
+        setStatusMessage(`图片 ${file.name} 超过 15MB`, { error: true });
+        continue;
+      }
+      try {
+        group.items.push({ name: file.name, data_url: await readFileAsDataUrl(file) });
+      } catch (err) {
+        setStatusMessage(err.message || String(err), { error: true });
+      }
     }
-    if (file.size > 15 * 1024 * 1024) {
-      setStatusMessage(`图片 ${file.name} 超过 15MB`, { error: true });
-      continue;
-    }
-    try {
-      const dataUrl = await readFileAsDataUrl(file);
-      selectedRefs.push({ name: file.name, data_url: dataUrl });
-    } catch (err) {
-      setStatusMessage(err.message || String(err), { error: true });
-    }
-  }
-  renderRefPreviews();
-});
+    renderRefPreviews(kind);
+  });
 
-refPreviewEl.addEventListener("click", (event) => {
-  const btn = event.target.closest("[data-remove-ref]");
-  if (!btn) return;
-  const idx = Number(btn.getAttribute("data-remove-ref"));
-  if (!Number.isNaN(idx)) {
-    selectedRefs.splice(idx, 1);
-    renderRefPreviews();
-  }
-});
+  group.preview.addEventListener("click", (event) => {
+    const btn = event.target.closest("[data-remove-ref]");
+    if (!btn) return;
+    group.items.splice(Number(btn.getAttribute("data-remove-ref")), 1);
+    renderRefPreviews(kind);
+  });
 
-refClearEl.addEventListener("click", () => {
-  selectedRefs = [];
-  renderRefPreviews();
-});
+  group.clear.addEventListener("click", () => {
+    group.items = [];
+    renderRefPreviews(kind);
+  });
+}
+
+function refBadgesHtml(item) {
+  const face = item.face_count ?? item.ref_count ?? 0;
+  const body = item.body_count ?? 0;
+  return [
+    face ? `<span class="badge">人脸参考 ${face} 张</span>` : "",
+    body ? `<span class="badge">身材参考 ${body} 张</span>` : "",
+  ].join("");
+}
+
+function refPayload(kind) {
+  return refGroups[kind].items.map((r) => ({ name: r.name, data_url: r.data_url }));
+}
 
 function bindCustomToggle(selectEl, inputEl) {
   const sync = () => {
@@ -127,6 +230,95 @@ bindCustomToggle(sizePresetEl, sizeCustomEl);
 bindCustomToggle(framesPresetEl, framesCustomEl);
 bindCustomToggle(seedPresetEl, seedCustomEl);
 
+let windowPlan = {
+  load_limit: 40000000,
+  pixel_limit: 1500000,
+  long_frames: 141,
+  window_frames: 90,
+  window_overlap: 22,
+};
+let renderModeTouched = false;
+
+function sizePixels(size) {
+  const wh = String(size).match(/^(\d+)[xX](\d+)$/);
+  if (wh) {
+    const up = (v) => Math.ceil(Number(v) / 32) * 32;
+    return up(wh[1]) * up(wh[2]);
+  }
+  const mp = String(size).match(/^(\d+(?:\.\d+)?)[mM][pP]$/);
+  return mp ? Math.round(Number(mp[1]) * 1e6) : 0;
+}
+
+function planRender(size, frames, mode) {
+  const latentFrames = Math.floor((frames - 1) / 4) + 1;
+  let forced = null;
+  if (frames > windowPlan.long_frames) forced = "long";
+  else if (
+    sizePixels(size) > windowPlan.pixel_limit ||
+    sizePixels(size) * latentFrames > windowPlan.load_limit
+  )
+    forced = "vram";
+  const windowed = forced !== null || (mode === "window" && frames > windowPlan.window_frames);
+  let windows = 0;
+  if (windowed && frames > windowPlan.window_frames) {
+    const step = windowPlan.window_frames - windowPlan.window_overlap;
+    windows = 1 + Math.ceil((frames - windowPlan.window_frames) / step);
+  }
+  return { windowed, forced, windows, canWindow: forced !== null || frames > windowPlan.window_frames };
+}
+
+function syncRenderPlan() {
+  const size = readComboValue(sizePresetEl, sizeCustomEl, "1080x1920");
+  const frames = Number(readComboValue(framesPresetEl, framesCustomEl, "141")) || 0;
+  const singleOpt = renderModeEl.querySelector('option[value="single"]');
+  const windowOpt = renderModeEl.querySelector('option[value="window"]');
+  const probe = planRender(size, frames, "single");
+
+  singleOpt.disabled = probe.forced !== null;
+  windowOpt.disabled = !probe.canWindow;
+  if (singleOpt.disabled) renderModeEl.value = "window";
+  else if (windowOpt.disabled || !renderModeTouched) renderModeEl.value = "single";
+  renderModeEl.disabled = singleOpt.disabled || windowOpt.disabled;
+
+  const plan = planRender(size, frames, renderModeEl.value);
+  const segText = plan.windows ? `约 ${plan.windows} 段（每段 ${windowPlan.window_frames} 帧）` : "引擎自动分段";
+  if (probe.forced === "vram") {
+    renderModeHint.textContent = `${size} 超出 8GB 单次渲染能力，只能分片：${segText}`;
+  } else if (probe.forced === "long") {
+    renderModeHint.textContent = `超过约 6 秒只能分片：${segText}`;
+  } else if (plan.windowed) {
+    renderModeHint.textContent = `分片：${segText}。可用 || 分隔每段 prompt`;
+  } else if (!probe.canWindow) {
+    renderModeHint.textContent = `≤${windowPlan.window_frames} 帧无需分片`;
+  } else {
+    renderModeHint.textContent = "一次生成整段，画面连贯性最好";
+  }
+  renderModeHint.classList.toggle("warn", probe.forced !== null);
+
+  const fast = qualityEl.value !== "standard";
+  const negOff = fast || plan.windowed;
+  promptNegEl.disabled = negOff;
+  promptNegEl.closest(".neg-field")?.classList.toggle("is-disabled", negOff);
+  if (fast) {
+    promptNegHint.textContent =
+      "快速模式（LCM 蒸馏）固定 CFG=1.0，负向描述不生效，强行提高 CFG 会过饱和、过锐、皮肤塑料感。需要负向请选「质量优先」。";
+  } else if (plan.windowed) {
+    promptNegHint.textContent =
+      "分片渲染不支持负向描述（引擎要求 CFG=1.0）。请把不想出现的内容写进正向 Prompt，如 no watermark, head and feet in frame。";
+  } else {
+    promptNegHint.textContent = "质量优先 + 单次渲染时生效，会自动把 CFG 提到 1.5（耗时略增）。";
+  }
+  promptNegHint.classList.toggle("warn", negOff);
+}
+
+renderModeEl.addEventListener("change", () => {
+  renderModeTouched = true;
+  syncRenderPlan();
+});
+for (const el of [sizePresetEl, framesPresetEl, qualityEl]) el.addEventListener("change", syncRenderPlan);
+for (const el of [sizeCustomEl, framesCustomEl]) el.addEventListener("input", syncRenderPlan);
+syncRenderPlan();
+
 function escapeHtml(text) {
   return String(text)
     .replaceAll("&", "&amp;")
@@ -143,10 +335,12 @@ function formatTime(ts) {
 
 function formatDuration(sec) {
   const s = Math.max(0, Math.floor(Number(sec) || 0));
-  if (s < 60) return `${s} 秒`;
-  const m = Math.floor(s / 60);
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
   const rem = s % 60;
-  return `${m} 分 ${String(rem).padStart(2, "0")} 秒`;
+  if (h > 0) return `${h} 时 ${String(m).padStart(2, "0")} 分 ${String(rem).padStart(2, "0")} 秒`;
+  if (m > 0) return `${m} 分 ${String(rem).padStart(2, "0")} 秒`;
+  return `${rem} 秒`;
 }
 
 function setStatusMessage(message, { busy = false, error = false } = {}) {
@@ -162,6 +356,74 @@ function statusLabel(status) {
   if (status === "error") return "失败";
   return status || "未知";
 }
+
+function qualityBadgeHtml(item) {
+  const quality =
+    item.quality === "standard"
+      ? `<span class="badge">质量 25 步</span>`
+      : `<span class="badge">快速 LCM</span>`;
+  if (item.render_mode !== "window") return quality;
+  const seg = item.windows ? ` ${item.windows} 段` : "";
+  return `${quality}<span class="badge">分片${seg}</span>`;
+}
+
+function copyWrapHtml(innerHtml, text) {
+  return `<div class="copy-wrap">${innerHtml}<button type="button" class="copy-btn" data-copy="${escapeHtml(text)}" title="复制">复制</button></div>`;
+}
+
+function promptBlockHtml(item) {
+  const prompt = String(item.prompt || "");
+  return copyWrapHtml(`<p class="prompt-text">${escapeHtml(prompt)}</p>`, prompt);
+}
+
+function negBlockHtml(item) {
+  const neg = String(item.prompt_neg || "").trim();
+  if (!neg) return "";
+  const skipped = { skipped_window: "分片渲染", skipped_fast: "快速模式" }[item.neg_status];
+  const note = skipped ? `<span class="neg-note">（${skipped}，本次未生效）</span>` : "";
+  return copyWrapHtml(
+    `<p class="prompt-neg-text"><span class="neg-label">负向：</span>${escapeHtml(neg)}${note}</p>`,
+    neg
+  );
+}
+
+async function copyText(text) {
+  if (navigator.clipboard && window.isSecureContext) {
+    await navigator.clipboard.writeText(text);
+    return;
+  }
+  // LAN http:// origins have no Clipboard API.
+  const ta = document.createElement("textarea");
+  ta.value = text;
+  ta.setAttribute("readonly", "");
+  ta.style.position = "fixed";
+  ta.style.opacity = "0";
+  document.body.appendChild(ta);
+  ta.select();
+  const ok = document.execCommand("copy");
+  ta.remove();
+  if (!ok) throw new Error("复制失败");
+}
+
+document.addEventListener("click", (event) => {
+  const btn = event.target.closest(".copy-btn");
+  if (!btn) return;
+  copyText(btn.dataset.copy || "")
+    .then(() => {
+      btn.textContent = "已复制";
+      btn.classList.add("copied");
+    })
+    .catch(() => {
+      btn.textContent = "失败";
+    })
+    .finally(() => {
+      clearTimeout(btn._resetTimer);
+      btn._resetTimer = setTimeout(() => {
+        btn.textContent = "复制";
+        btn.classList.remove("copied");
+      }, 1200);
+    });
+});
 
 function renderActive(current) {
   if (!current) {
@@ -195,9 +457,15 @@ function renderActive(current) {
     <span class="badge">${escapeHtml(String(current.frames ?? "-"))} 帧</span>
     <span class="badge">seed ${escapeHtml(String(current.seed ?? "-"))}</span>
     <span class="badge">${current.audio === "generate" ? "含环境音" : "无声"}</span>
-    ${current.ref_count ? `<span class="badge">人脸参考 ${current.ref_count} 张</span>` : ""}
+    ${refBadgesHtml(current)}
+    ${qualityBadgeHtml(current)}
   `;
   activePromptEl.textContent = current.prompt || "";
+  const negHtml = negBlockHtml(current);
+  if (activeNegEl.dataset.html !== negHtml) {
+    activeNegEl.dataset.html = negHtml;
+    activeNegEl.innerHTML = negHtml;
+  }
 }
 
 function renderQueue(queue) {
@@ -210,7 +478,11 @@ function renderQueue(queue) {
     return;
   }
   queueSection.classList.remove("hidden");
-  const sig = JSON.stringify(items.map((it) => [it.id, it.size, it.frames, it.seed, it.audio, it.prompt]));
+  const sig = JSON.stringify(
+    items.map((it) => [
+      it.id, it.size, it.frames, it.seed, it.audio, it.prompt, it.prompt_neg, it.quality, it.render_mode,
+    ])
+  );
   if (sig === lastQueueSig) return;
   lastQueueSig = sig;
 
@@ -225,9 +497,11 @@ function renderQueue(queue) {
             <span class="badge">${escapeHtml(String(item.frames ?? "-"))} 帧</span>
             <span class="badge">seed ${escapeHtml(String(item.seed ?? "-"))}</span>
             <span class="badge">${item.audio === "generate" ? "含环境音" : "无声"}</span>
-            ${item.ref_count ? `<span class="badge">人脸参考 ${item.ref_count} 张</span>` : ""}
+            ${refBadgesHtml(item)}
+            ${qualityBadgeHtml(item)}
           </div>
-          <p class="prompt-text">${escapeHtml(item.prompt || "")}</p>
+          ${promptBlockHtml(item)}
+          ${negBlockHtml(item)}
         </div>
         <button type="button" class="queue-remove" data-remove-queue="${escapeHtml(item.id)}">删除</button>
       </article>
@@ -246,14 +520,47 @@ function itemSignature(item) {
     item.size || "",
     item.frames ?? null,
     item.seed ?? null,
+    item.quality || "fast",
+    item.prompt_neg || "",
+    item.neg_status || "",
+    item.render_mode || "",
   ]);
 }
 
+function parseSizeAspect(size) {
+  const m = String(size || "").match(/^(\d+)x(\d+)$/i);
+  if (!m) return null;
+  const w = Number(m[1]);
+  const h = Number(m[2]);
+  if (h > w) return "portrait";
+  if (w > h) return "landscape";
+  return "square";
+}
+
+function applyMediaLayout(card) {
+  if (!card) return;
+  const video = card.querySelector("video");
+  let kind = null;
+  if (video && video.videoWidth && video.videoHeight) {
+    const w = video.videoWidth;
+    const h = video.videoHeight;
+    kind = h > w ? "portrait" : w > h ? "landscape" : "square";
+  } else {
+    kind = parseSizeAspect(card.dataset.size);
+  }
+  card.classList.remove("is-portrait", "is-landscape", "is-square");
+  if (kind === "portrait") card.classList.add("is-portrait");
+  else if (kind === "landscape") card.classList.add("is-landscape");
+  else if (kind === "square") card.classList.add("is-square");
+}
+
 function buildHistoryCard(item) {
-  const media =
+  const inner =
     item.status === "done" && item.video_url
       ? `<video controls playsinline preload="metadata" src="${escapeHtml(item.video_url)}"></video>`
       : `<div class="placeholder">${item.status === "running" ? "渲染中…" : "暂无预览"}</div>`;
+  const media = `<div class="media-frame">${inner}</div>`;
+  const qualityBadge = qualityBadgeHtml(item);
 
   const errorBlock = item.error
     ? `<p class="error-text">${escapeHtml(item.error)}</p>`
@@ -271,18 +578,20 @@ function buildHistoryCard(item) {
 
   const wrap = document.createElement("div");
   wrap.innerHTML = `
-    <article class="history-item" data-id="${escapeHtml(item.id)}">
+    <article class="history-item" data-id="${escapeHtml(item.id)}" data-size="${escapeHtml(item.size || "")}">
       ${media}
       <div class="meta">
         <div class="meta-top">
           <span class="badge ${escapeHtml(item.status || "")}">${statusLabel(item.status)}</span>
+          ${qualityBadge}
           <span class="badge">${escapeHtml(item.size || "-")}</span>
           <span class="badge">${escapeHtml(String(item.frames ?? "-"))} 帧</span>
           <span class="badge">seed ${escapeHtml(String(item.seed ?? "-"))}</span>
           <span class="badge">${formatTime(item.created_at)}</span>
-          ${item.elapsed_s != null ? `<span class="badge">${escapeHtml(String(item.elapsed_s))}s</span>` : ""}
+          ${item.elapsed_s != null ? `<span class="badge">${formatDuration(item.elapsed_s)}</span>` : ""}
         </div>
-        <p class="prompt-text">${escapeHtml(item.prompt || "")}</p>
+        ${promptBlockHtml(item)}
+        ${negBlockHtml(item)}
         ${errorBlock}
         <div class="meta-actions">${actions.join("")}</div>
       </div>
@@ -290,6 +599,7 @@ function buildHistoryCard(item) {
   `.trim();
   const card = wrap.firstElementChild;
   card.dataset.sig = itemSignature(item);
+  applyMediaLayout(card);
   return card;
 }
 
@@ -342,6 +652,11 @@ async function refreshStatus() {
   if (!res.ok) throw new Error("无法读取状态");
   const data = await res.json();
 
+  if (data.window_plan && JSON.stringify(data.window_plan) !== JSON.stringify(windowPlan)) {
+    windowPlan = data.window_plan;
+    syncRenderPlan();
+  }
+
   const busy = !!data.busy;
   const current = data.current || null;
   const queue = data.queue || [];
@@ -356,7 +671,7 @@ async function refreshStatus() {
   if (busy) {
     const qNote = queue.length ? `，队列还有 ${queue.length} 个等待` : "，可继续输入下一条加入队列";
     const pct = Math.round(Number(current?.progress) || 0);
-    setStatusMessage(`正在生成（${pct}% · ${Math.floor(Number(current?.elapsed_s) || 0)}s）${qNote}`, { busy: true });
+    setStatusMessage(`正在生成（${pct}% · ${formatDuration(current?.elapsed_s)}）${qNote}`, { busy: true });
   } else if (!statusText.classList.contains("error")) {
     setStatusMessage("空闲，输入提示词即可开始生成");
   }
@@ -385,24 +700,35 @@ async function onGenerate() {
   submitting = true;
   generateBtn.disabled = true;
   try {
+    const expanded = expandTemplateVars(prompt, promptNegEl.disabled ? "" : promptNegEl.value.trim());
+    const unresolved = `${expanded.prompt}\n${expanded.neg}`.match(/\{\w+\}/);
+    if (unresolved) {
+      throw new Error(`提示词里的 ${unresolved[0]} 没有可用的随机选项：请点「重新加载」模板，或检查模板里对应的 # 段落`);
+    }
     const res = await fetch("/api/generate", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        prompt,
+        prompt: expanded.prompt,
         size: readComboValue(sizePresetEl, sizeCustomEl, "1080x1920"),
         frames: Number(readComboValue(framesPresetEl, framesCustomEl, "141")),
         seed: Number(readComboValue(seedPresetEl, seedCustomEl, "-1")),
         audio: audioEl.value,
-        refs: selectedRefs.map((r) => ({ name: r.name, data_url: r.data_url })),
+        face_refs: refPayload("face"),
+        body_refs: refPayload("body"),
+        quality: qualityEl.value,
+        render_mode: renderModeEl.value,
+        prompt_neg: expanded.neg,
       }),
     });
     const data = await res.json();
     if (!res.ok || !data.ok) {
       throw new Error(data.error || "提交失败");
     }
-    promptEl.value = "";
-    setStatusMessage(`已加入队列（当前排第 ${data.queue_position} 位）`, { busy: true });
+    if (!promptTemplateEl.value) promptEl.value = "";
+    const warn = data.warning ? `${data.warning} ` : "";
+    const style = expanded.used && expanded.label ? `本次风格：${expanded.label}，` : "";
+    setStatusMessage(`${warn}${style}已加入队列（当前排第 ${data.queue_position} 位）`, { busy: true });
     await refreshStatus();
   } catch (err) {
     setStatusMessage(err.message || String(err), { error: true });
@@ -443,6 +769,15 @@ queueListEl.addEventListener("click", (event) => {
   onRemoveQueue(id).catch((err) => setStatusMessage(err.message || String(err), { error: true }));
 });
 
+historyList.addEventListener(
+  "loadedmetadata",
+  (event) => {
+    if (event.target.tagName !== "VIDEO") return;
+    applyMediaLayout(event.target.closest(".history-item"));
+  },
+  true
+);
+
 historyList.addEventListener("click", (event) => {
   const btn = event.target.closest("[data-delete]");
   if (!btn) return;
@@ -462,3 +797,4 @@ promptEl.addEventListener("keydown", (event) => {
 refreshStatus().catch((err) => {
   setStatusMessage(err.message || String(err), { error: true });
 });
+loadPromptTemplates().catch((err) => setStatusMessage(err.message || String(err), { error: true }));

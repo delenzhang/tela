@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/styles.css?v=20261210e" />
+  <link rel="stylesheet" href="/styles.css?v=20261211j" />
 </head>
 <body>
   <div class="atmosphere" aria-hidden="true"></div>
@@ -21,24 +21,59 @@
     </header>
 
     <section class="composer" aria-label="生成面板">
-      <label class="field-label" for="prompt">Prompt</label>
+      <div class="prompt-head">
+        <label class="field-label" for="prompt">Prompt</label>
+        <div class="prompt-template">
+          <select id="promptTemplate" aria-label="提示词模板" title="input/prompt/*.md">
+            <option value="">（手动输入）</option>
+          </select>
+          <select id="promptStyle" class="hidden" aria-label="服装风格" title="每次生成从该风格随机抽取 {outfit} / {scene}">
+            <option value="">随机国家</option>
+          </select>
+          <button id="promptReload" type="button" class="template-reload-btn" title="重新读取 input/prompt/ 下的文件">重新加载</button>
+        </div>
+      </div>
       <textarea
         id="prompt"
         rows="8"
-        placeholder="例：黄仁勋和特朗普在木质舞台上跳欢快双人舞，全身入镜，暖色追光，电影感宽镜头……"
+        placeholder="竖屏建议写清：镜头（中景/全身）、人物动作、场景、光线。例：竖屏 9:16，中景全身，黄仁勋穿黑色皮夹克在展台前挥手微笑，背景是科技展会 LED 墙，柔光，写实。"
       ></textarea>
+      <small class="field-hint prompt-tip">
+        画面与文字不符时：选「质量优先」、写长一点（谁、在哪、做什么、镜头构图）；用 &lt;Face 1&gt; / &lt;Body 1&gt; 指代人脸 / 身材参考图；可先用低分辨率短片段试 prompt。
+      </small>
 
-      <div class="ref-uploader">
+      <label class="field-label" for="promptNeg">负向描述（可选）</label>
+      <textarea
+        id="promptNeg"
+        rows="2"
+        placeholder="不希望出现的内容，如：模糊、变形、多余手指、水印、横屏构图裁切……"
+      >blurry, low quality, flickering, distorted face, extra fingers, deformed hands, cropped head, cut off feet, horizontal frame, watermark, text, subtitles</textarea>
+      <small id="promptNegHint" class="field-hint">仅「质量优先」+ 单次渲染时有效。</small>
+
+      <div class="ref-uploader" data-ref-kind="face">
         <div class="ref-head">
-          <label class="field-label ref-title" for="refInput">人脸参考图（可选，最多 4 张）</label>
+          <label class="field-label ref-title" for="faceRefInput">人脸参考图（可选）</label>
           <div class="ref-actions">
-            <label class="ref-pick-btn" for="refInput">+ 选择人脸图片</label>
-            <button id="refClear" type="button" class="ref-clear-btn hidden">清空参考图</button>
+            <label class="ref-pick-btn" for="faceRefInput">+ 选择人脸图片</label>
+            <button type="button" class="ref-clear-btn hidden" data-ref-clear>清空</button>
           </div>
-          <input id="refInput" type="file" accept="image/png,image/jpeg,image/webp,image/bmp" multiple hidden />
+          <input id="faceRefInput" type="file" accept="image/png,image/jpeg,image/webp,image/bmp" multiple hidden data-ref-input />
         </div>
-        <div id="refPreview" class="ref-preview hidden"></div>
-        <small class="field-hint">上传人物正脸照可锁定长相；可在 Prompt 里用 &lt;Picture 1&gt;、&lt;Picture 2&gt; 指代（不写也会自动关联）。</small>
+        <div class="ref-preview hidden" data-ref-preview></div>
+        <small class="field-hint">正脸照锁定长相；Prompt 里用 &lt;Face 1&gt;、&lt;Face 2&gt; 指代（不写会自动关联）。</small>
+      </div>
+
+      <div class="ref-uploader" data-ref-kind="body">
+        <div class="ref-head">
+          <label class="field-label ref-title" for="bodyRefInput">身材参考图（可选）</label>
+          <div class="ref-actions">
+            <label class="ref-pick-btn" for="bodyRefInput">+ 选择身材图片</label>
+            <button type="button" class="ref-clear-btn hidden" data-ref-clear>清空</button>
+          </div>
+          <input id="bodyRefInput" type="file" accept="image/png,image/jpeg,image/webp,image/bmp" multiple hidden data-ref-input />
+        </div>
+        <div class="ref-preview hidden" data-ref-preview></div>
+        <small class="field-hint">全身照参考体型比例；Prompt 里用 &lt;Body 1&gt; 指代（不写会自动关联）。人脸 + 身材合计最多 4 张。</small>
       </div>
 
       <div class="controls">
@@ -49,14 +84,15 @@
             <option value="768x448">768×448 · 0.33MP · 8GB 均衡</option>
             <option value="832x480">832×480 · 0.38MP · 480p</option>
             <option value="1024x576">1024×576 · 0.56MP · 横屏</option>
-            <option value="576x1024">576×1024 · 0.56MP · 竖屏</option>
+            <option value="576x1024">576×1024 · 0.56MP · 竖屏 · 支持负向（已实测）</option>
+            <option value="720x1280">720×1280 · 抖音竖屏 720P · 支持负向</option>
             <option value="736x1024">736×1024 · 0.72MP · 竖屏</option>
             <option value="1280x704">1280×704 · 0.86MP · 720p 横屏</option>
             <option value="1280x736">1280×736 · 0.90MP · 横屏</option>
             <option value="736x1312">736×1312 · 0.92MP · 官方常用</option>
             <option value="1024x1024">1024×1024 · 1.00MP · 方形</option>
             <option value="1536x864">1536×864 · 1.27MP · 高清横屏</option>
-            <option value="1080x1920" selected>1080×1920 · 9:16 竖屏 1080P</option>
+            <option value="1080x1920" selected>1080×1920 · 9:16 竖屏 1080P · 只能分片（默认）</option>
             <option value="1920x1080">1920×1080 · 16:9 横屏 1080P</option>
             <option value="0.38mp">0.38mp · 自动计算</option>
             <option value="0.57mp">0.57mp · 自动计算</option>
@@ -105,6 +141,22 @@
           </select>
           <small class="field-hint">仅支持无声或生成环境音</small>
         </label>
+        <label>
+          生成质量
+          <select id="quality">
+            <option value="fast" selected>快速 · LCM 6 步 + Pika LoRA（推荐，默认，约 6 分钟）</option>
+            <option value="standard">基础模型 · Euler 25 步 · 无 LoRA（支持负向，慢 5–8×）</option>
+          </select>
+          <small class="field-hint">1080P 竖屏 + 质量优先在 8GB 显存上可能需 10 分钟以上</small>
+        </label>
+        <label>
+          渲染方式
+          <select id="renderMode">
+            <option value="single">单次渲染（支持负向描述）</option>
+            <option value="window">分片渲染（省显存，可分段写 prompt）</option>
+          </select>
+          <small id="renderModeHint" class="field-hint"></small>
+        </label>
       </div>
 
       <div class="action-row">
@@ -131,6 +183,7 @@
       </div>
       <div id="activeMeta" class="meta-top"></div>
       <p id="activePrompt" class="prompt-text"></p>
+      <div id="activeNeg"></div>
     </section>
 
     <section id="queueSection" class="queue-section hidden" aria-label="等待队列">
@@ -150,6 +203,6 @@
     </section>
   </main>
 
-  <script src="/app.js?v=20261210e"></script>
+  <script src="/app.js?v=20261211j"></script>
 </body>
 </html>
