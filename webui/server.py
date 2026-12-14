@@ -28,7 +28,7 @@ HISTORY_FILE = DATA / "history.json"
 
 TELA_EXE = Path(os.environ.get("TELA_EXE", REPO / "dist" / "tela" / "bin" / "tela.exe"))
 MODELS_DIR = Path(os.environ.get("TELA_MODELS", REPO / "models"))
-PROMPTS_DIR = Path(os.environ.get("TELA_WEBUI_PROMPTS", REPO / "input" / "prompt"))
+PROMPTS_DIR = Path(os.environ.get("TELA_WEBUI_PROMPTS", REPO / "comfyui" / "prompt"))
 DEFAULT_PROMPT = os.environ.get("TELA_WEBUI_DEFAULT_PROMPT", "supermodel")
 HOST = os.environ.get("TELA_WEBUI_HOST", "0.0.0.0")
 PORT = int(os.environ.get("TELA_WEBUI_PORT", "7860"))

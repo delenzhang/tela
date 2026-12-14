@@ -4,6 +4,7 @@ const promptEl = $("prompt");
 const promptTemplateEl = $("promptTemplate");
 const promptReloadEl = $("promptReload");
 const promptStyleEl = $("promptStyle");
+const promptCameraEl = $("promptCamera");
 const sizePresetEl = $("sizePreset");
 const sizeCustomEl = $("sizeCustom");
 const framesPresetEl = $("framesPreset");
@@ -16,6 +17,8 @@ const promptNegEl = $("promptNeg");
 const promptNegHint = $("promptNegHint");
 const renderModeEl = $("renderMode");
 const renderModeHint = $("renderModeHint");
+const faceModeEl = $("faceMode");
+const faceModeHint = $("faceModeHint");
 const generateBtn = $("generate");
 const statusText = $("statusText");
 
@@ -69,16 +72,50 @@ function syncStyleOptions(tpl) {
   }
   const keep = promptStyleEl.value;
   promptStyleEl.innerHTML =
-    `<option value="">随机国家</option>` +
+    `<option value="">随机风格</option>` +
     styles.map((s) => `<option value="${escapeHtml(s.key)}">${escapeHtml(s.label)}</option>`).join("");
   const fallback = !styleTouched && styles.some((s) => s.key === tpl?.default_style) ? tpl.default_style : "";
   promptStyleEl.value = styles.some((s) => s.key === keep) ? keep : fallback;
   promptStyleEl.classList.toggle("hidden", !styles.length);
 }
 
+function parseNamedOption(raw) {
+  const idx = raw.indexOf("|");
+  if (idx === -1) return { label: raw.slice(0, 24), text: raw };
+  return { label: raw.slice(0, idx).trim(), text: raw.slice(idx + 1).trim() };
+}
+
+function syncCameraOptions(tpl) {
+  const list = (tpl?.vars?.[""]?.camera || []).map(parseNamedOption);
+  const keep = promptCameraEl.value;
+  promptCameraEl.innerHTML =
+    `<option value="">随机镜头</option>` +
+    list.map((item, idx) => `<option value="${idx}">${escapeHtml(item.label)}</option>`).join("");
+  promptCameraEl.value = keep !== "" && Number(keep) >= 0 && Number(keep) < list.length ? keep : "";
+  promptCameraEl.classList.toggle("hidden", !list.length);
+}
+
+function syncFaceOptions(tpl) {
+  if (!faceModeEl) return;
+  const list = (tpl?.vars?.[""]?.face || []).map(parseNamedOption);
+  const keep = faceModeEl.value || "vary";
+  faceModeEl.innerHTML =
+    `<option value="vary">随机不同国家顶级模特（不重复）</option>` +
+    `<option value="keep">保持固定人脸（默认首位）</option>` +
+    list.map((item, idx) => `<option value="pick:${idx}">指定 · ${escapeHtml(item.label)}</option>`).join("");
+  const valid =
+    keep === "vary" ||
+    keep === "keep" ||
+    (keep.startsWith("pick:") && Number(keep.slice(5)) >= 0 && Number(keep.slice(5)) < list.length);
+  faceModeEl.value = valid ? keep : "vary";
+  syncFaceModeHint();
+}
+
 function applyPromptTemplate(name) {
   const tpl = promptTemplates.get(name);
   syncStyleOptions(tpl);
+  syncCameraOptions(tpl);
+  syncFaceOptions(tpl);
   if (!tpl) return;
   promptEl.value = tpl.prompt;
   if (tpl.prompt_neg) promptNegEl.value = tpl.prompt_neg;
@@ -88,22 +125,143 @@ function pickRandom(list) {
   return list[Math.floor(Math.random() * list.length)];
 }
 
+const shuffleBags = new Map();
+
+// Shuffle-bag picker: cycles through all options without consecutive repeats.
+function pickNoRepeat(bagKey, list) {
+  if (!list.length) return undefined;
+  if (list.length === 1) return list[0];
+  let bag = shuffleBags.get(bagKey);
+  if (!bag || bag.size !== list.length || !bag.queue.length) {
+    const indices = list.map((_, i) => i);
+    for (let i = indices.length - 1; i > 0; i -= 1) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [indices[i], indices[j]] = [indices[j], indices[i]];
+    }
+    if (bag && bag.last !== undefined && indices[0] === bag.last) {
+      const swap = 1 + Math.floor(Math.random() * (indices.length - 1));
+      [indices[0], indices[swap]] = [indices[swap], indices[0]];
+    }
+    bag = { size: list.length, queue: indices, last: bag?.last };
+    shuffleBags.set(bagKey, bag);
+  }
+  const idx = bag.queue.shift();
+  bag.last = idx;
+  return list[idx];
+}
+
+const FALLBACK_FACES = [
+  "柔美鹅蛋脸 | a soft oval face shape, gentle rounded jawline, bright almond eyes, and straight honey-blonde hair",
+  "精致心形脸 | a delicate heart-shaped face, tapered chin, vivid green eyes, and loose chestnut waves",
+  "立体菱形脸 | a sculpted diamond face shape, prominent high cheekbones, sharp brows, and sleek platinum-blonde hair",
+  "方下颌超模脸 | a defined square-jawed editorial face, strong cheekbones, deep-set hazel eyes, and voluminous ash-blonde hair",
+  "微圆鹅蛋脸 | a youthful softly rounded oval face, soft full cheeks, wide expressive eyes, and warm golden-brown hair",
+].map(parseNamedOption);
+
+function syncFaceModeHint() {
+  if (!faceModeEl || !faceModeHint) return;
+  const hasFaceRef = (refGroups.face?.items?.length || 0) > 0;
+  const mode = faceModeEl.value;
+  if (mode === "vary") {
+    faceModeHint.textContent = hasFaceRef
+      ? "已上传人脸参考图会优先锁脸；若想每次随机不同国家美女，建议先清空人脸参考图"
+      : "每次加入队列自动随机切换不同国家风格的顶级模特美女（连续不重复）";
+    faceModeHint.classList.toggle("warn", hasFaceRef);
+  } else if (mode.startsWith("pick:")) {
+    faceModeHint.textContent = hasFaceRef
+      ? "已上传人脸参考图会优先锁脸；清空参考图后会按所选国家美女风格生成"
+      : "固定按所选国家风格的顶级模特美女生成";
+    faceModeHint.classList.toggle("warn", hasFaceRef);
+  } else {
+    faceModeHint.textContent = hasFaceRef
+      ? "已上传人脸参考图，每次任务严格锁定同一张脸"
+      : "未上传人脸图时保持模板默认人脸描述不变（要严格锁同一张脸可上传 1 张人脸图）";
+    faceModeHint.classList.remove("warn");
+  }
+}
+
+if (faceModeEl) faceModeEl.addEventListener("change", syncFaceModeHint);
+
+function styleOptions(vars, styles, name, styleKey) {
+  if (styleKey) return vars[styleKey]?.[name] || vars[""]?.[name] || [];
+  const pool = [];
+  for (const s of styles) {
+    for (const opt of vars[s.key]?.[name] || []) pool.push({ style: s.key, opt });
+  }
+  for (const opt of vars[""]?.[name] || []) pool.push({ style: "", opt });
+  return pool;
+}
+
 // Fills {var} placeholders from the selected template; one style is drawn per submit so outfit and scene match.
 function expandTemplateVars(prompt, neg) {
   const tpl = promptTemplates.get(promptTemplateEl.value);
   const vars = tpl?.vars || {};
   const styles = tpl?.styles || [];
-  const style = promptStyleEl.value || (styles.length ? pickRandom(styles).key : "");
+  let style = promptStyleEl.value;
+  const faceMode = faceModeEl?.value || "vary";
+  const varyFace = faceMode === "vary";
   const picks = {};
+  let cameraLabel = "";
+  let faceLabel = "";
   const fill = (text) =>
     text.replace(/\{(\w+)\}/g, (whole, name) => {
-      const options = vars[style]?.[name] || vars[""]?.[name];
-      if (!options) return whole;
-      picks[name] ??= pickRandom(options);
+      if (picks[name]) return picks[name];
+      if (name === "camera") {
+        const list = (vars[""]?.camera || []).map(parseNamedOption);
+        if (!list.length) return whole;
+        const chosen =
+          promptCameraEl.value !== ""
+            ? list[Number(promptCameraEl.value)] || list[0]
+            : pickNoRepeat("camera", list);
+        cameraLabel = chosen.label;
+        picks[name] = chosen.text;
+        return picks[name];
+      }
+      if (name === "face") {
+        const list = (vars[""]?.face || []).map(parseNamedOption);
+        const pool = list.length ? list : FALLBACK_FACES;
+        let chosen = pool[0];
+        if (varyFace) {
+          chosen = pickNoRepeat("face", pool);
+        } else if (faceMode.startsWith("pick:")) {
+          chosen = pool[Number(faceMode.slice(5))] || pool[0];
+        }
+        faceLabel = chosen.label;
+        picks[name] = chosen.text;
+        return picks[name];
+      }
+      if (style) {
+        const options = styleOptions(vars, styles, name, style);
+        if (!options.length) return whole;
+        picks[name] = pickNoRepeat(`${style}:${name}`, options);
+        return picks[name];
+      }
+      // 随机风格：先抽一套有选项的风格，再抽具体衣服/场景，保证同一次生成风格一致。
+      const pool = styleOptions(vars, styles, name, "");
+      if (!pool.length) return whole;
+      const chosen = pickNoRepeat(`any:${name}`, pool);
+      if (chosen.style) style = chosen.style;
+      picks[name] = chosen.opt;
       return picks[name];
     });
-  const label = styles.find((s) => s.key === style)?.label || "";
-  return { prompt: fill(prompt), neg: fill(neg), label, used: Object.keys(picks).length > 0 };
+  let filledPrompt = fill(prompt);
+  const filledNeg = fill(neg);
+  if (varyFace && !picks.face) {
+    const extra = pickNoRepeat("face:fallback", FALLBACK_FACES);
+    faceLabel = extra.label;
+    filledPrompt = `${filledPrompt}\n\nDistinct model appearance for this take: ${extra.text}.`;
+  }
+  const label = styles.find((s) => s.key === style)?.label || (style ? style : "");
+  const outfitHint = picks.outfit ? picks.outfit.split(" / ")[0].slice(0, 36) : "";
+  return {
+    prompt: filledPrompt,
+    neg: filledNeg,
+    label,
+    cameraLabel,
+    faceLabel: faceMode === "keep" ? "" : faceLabel,
+    outfitHint,
+    used: Object.keys(picks).length > 0,
+  };
 }
 
 async function loadPromptTemplates({ apply = true } = {}) {
@@ -125,7 +283,7 @@ async function loadPromptTemplates({ apply = true } = {}) {
 promptTemplateEl.addEventListener("change", () => applyPromptTemplate(promptTemplateEl.value));
 promptReloadEl.addEventListener("click", () => {
   loadPromptTemplates()
-    .then((n) => setStatusMessage(n ? `已从 input/prompt/ 重新加载 ${n} 个模板` : "input/prompt/ 下没有可用的 .md 模板"))
+    .then((n) => setStatusMessage(n ? `已从 comfyui/prompt/ 重新加载 ${n} 个模板` : "comfyui/prompt/ 下没有可用的 .md 模板"))
     .catch((err) => setStatusMessage(err.message || String(err), { error: true }));
 });
 
@@ -158,6 +316,7 @@ function renderRefPreviews(kind) {
     `
     )
     .join("");
+  if (kind === "face") syncFaceModeHint();
 }
 
 for (const [kind, group] of Object.entries(refGroups)) {
@@ -318,6 +477,7 @@ renderModeEl.addEventListener("change", () => {
 for (const el of [sizePresetEl, framesPresetEl, qualityEl]) el.addEventListener("change", syncRenderPlan);
 for (const el of [sizeCustomEl, framesCustomEl]) el.addEventListener("input", syncRenderPlan);
 syncRenderPlan();
+syncFaceModeHint();
 
 function escapeHtml(text) {
   return String(text)
@@ -727,8 +887,13 @@ async function onGenerate() {
     }
     if (!promptTemplateEl.value) promptEl.value = "";
     const warn = data.warning ? `${data.warning} ` : "";
-    const style = expanded.used && expanded.label ? `本次风格：${expanded.label}，` : "";
-    setStatusMessage(`${warn}${style}已加入队列（当前排第 ${data.queue_position} 位）`, { busy: true });
+    const parts = [];
+    if (expanded.used && expanded.label) parts.push(`本次风格：${expanded.label}`);
+    if (expanded.cameraLabel) parts.push(`镜头：${expanded.cameraLabel}`);
+    if (expanded.faceLabel) parts.push(`脸型：${expanded.faceLabel}`);
+    if (expanded.outfitHint) parts.push(`衣服：${expanded.outfitHint}…`);
+    const pick = parts.length ? `${parts.join("，")}。` : "";
+    setStatusMessage(`${warn}${pick}已加入队列（当前排第 ${data.queue_position} 位）`, { busy: true });
     await refreshStatus();
   } catch (err) {
     setStatusMessage(err.message || String(err), { error: true });
