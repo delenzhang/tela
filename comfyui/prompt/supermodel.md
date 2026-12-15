@@ -4,9 +4,9 @@
 
 {face}
 
-Use the exact face, facial features, expression, and identity from <Face 1> for her face without any face swap mismatch or altered facial identity, keeping her natural hair style and color from <Face 1>, walking calmly and smoothly down the center of the long runway.
+Use the exact face, facial features, and identity from <Face 1>, keeping her natural hair style and color. She walks calmly and smoothly down the center of the long runway.
 
-Follow the exact body proportions, silhouette, waist-to-hip ratio, and full 38E bust volume from <Body 1> without any body mismatch or altered proportions, maintaining a tall, well-proportioned, athletic yet feminine hourglass figure with a slender waist and long legs—never flat-chested, deflated, or small-busted. Take only the body shape from <Body 1>: never copy its face, hairstyle, clothing, or background; her face always comes from <Face 1>.
+Follow the exact body proportions, silhouette, waist-to-hip ratio, and full 38F bust volume from <Body 1> without any body mismatch or altered proportions, maintaining a tall, well-proportioned, athletic yet feminine hourglass figure with a slender waist and long legs—never flat-chested, deflated, or small-busted. Take only the body shape from <Body 1>: never copy its face, hairstyle, clothing, or background; her face always comes from <Face 1>.
 
 Victoria's Secret supermodel runway outfit: {outfit}
 The garment is tailored with either a wide sweetheart neckline or a structured square neckline anchored by supportive shoulder straps, featuring a double-layered structured bodice with thick, smooth flat foam lining sewn completely inside—seamless and invisible from the outside, creating a completely smooth, uniform, rounded matte fabric surface with zero fabric tension peaks, zero sharp apex highlights, and no stickers, patches, or covers on the exterior. The neckline cleanly frames her collarbone and upper bust contour while cleavage opens at the center only up to half the bust height, and each cup stays fully covered by thick, opaque outer fabric that never clings or shifts.
@@ -19,14 +19,13 @@ Live-action 35mm footage of a real woman filmed on location: visible skin pores,
 ```
 # negative_prompt
 ```
-different face from <Face 1>, face copied from <Body 1>, clothing copied from <Body 1>, body mismatch with <Body 1>, altered body proportions from <Body 1>, Black woman, African descent, afro-textured hair, flat chest, deflated bust, small bust, nudity, nsfw, nipples, poke-through, nipple outline, sharp apex highlights, fabric tension peaks, tight clingy satin, thin fabric, wet cling fabric, sheer cloth, see-through top, visible pasties, stickers on chest, patches on bust, more than half bust bare, wardrobe malfunction, close-up shot, medium close-up, tight framing, cropped head, cut off feet, horizontal frame, plastic skin, airbrushed texture, unnatural high-frequency jiggling, exaggerated bouncing, cartoonish jelly physics, stiff mannequin, distorted anatomy, frame flickering, CGI look
+different face from <Face 1>, face copied from <Body 1>, clothing copied from <Body 1>, body mismatch with <Body 1>, altered body proportions from <Body 1>, Black woman, African descent, afro-textured hair, flat chest, deflated bust, small bust, nudity, nsfw, nipples, poke-through, nipple outline, sharp apex highlights, fabric tension peaks, tight clingy satin, thin fabric, wet cling fabric, sheer cloth, see-through top, visible pasties, stickers on chest, patches on bust, more than half bust bare, wardrobe malfunction, cropped head, horizontal frame, plastic skin, airbrushed texture, unnatural high-frequency jiggling, exaggerated bouncing, cartoonish jelly physics, stiff mannequin, distorted anatomy, frame flickering, CGI look
 ```
 
 <!-- 中文说明（不进模型）：
      人种：白人 / 东亚人 / 欧亚混血。不要出现黑人。
-     凸点原因：38E、薄缎、乳沟、胸贴、以及正向里点名 nipple/凸点，都会让模型把乳头画在布面上。快速模式不看负向。
-     现在改成整件厚实束身衣罩住整个胸部，领口不低于罩杯上沿，布面一条光滑弧线。不要写 cleavage、bralette、pasties、38E、nipple。
-     {outfit}/{scene} 每次生成随机抽。 -->
+     身材设定为 38F，厚实不透明内衬，外层平滑。景别由所选镜头决定。
+     场景可指定或随机；服装从同一风格中抽取。 -->
 
 # default_style vs
 
@@ -45,11 +44,11 @@ different face from <Face 1>, face copied from <Body 1>, clothing copied from <B
 - a Victoria's Secret silver couture look: a thick double-layered matte metallic-silver structured catsuit with smooth flat foam lining sewn inside from neckline through the bust, uniform smooth outer fabric, slim crystal choker, and silver heels
 
 # scene:vs 维密
-- a Victoria's Secret fashion-show LED wall of giant pink roses and soft spotlights
-- a dark runway LED poster of crystal wings against a black velvet backdrop
-- a glowing pink-and-gold Victoria's Secret logo wall with falling confetti lights
-- a midnight city skyline LED panel with soft bokeh lights behind the runway
-- a champagne-and-diamond sparkle LED backdrop for a holiday angel show
+- 粉玫瑰灯墙 | a Victoria's Secret fashion-show LED wall of giant pink roses and soft spotlights
+- 水晶翅膀黑丝绒 | a dark runway LED poster of crystal wings against a black velvet backdrop
+- 粉金Logo灯墙 | a glowing pink-and-gold Victoria's Secret logo wall with falling confetti lights
+- 午夜城市天际线 | a midnight city skyline LED panel with soft bokeh lights behind the runway
+- 香槟钻光节日幕 | a champagne-and-diamond sparkle LED backdrop for a holiday angel show
 
 # camera
 - 远景全身T台 | 9:16 vertical frame, wide establishing full-body shot from far down the runway, capturing the expansive indoor fashion venue, high ceiling light rig, and full catwalk depth with generous headroom and feet completely in frame.

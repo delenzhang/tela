@@ -3,8 +3,10 @@ const $ = (id) => document.getElementById(id);
 const promptEl = $("prompt");
 const promptTemplateEl = $("promptTemplate");
 const promptReloadEl = $("promptReload");
+const promptConfigHint = $("promptConfigHint");
 const promptStyleEl = $("promptStyle");
 const promptCameraEl = $("promptCamera");
+const promptSceneEl = $("promptScene");
 const sizePresetEl = $("sizePreset");
 const sizeCustomEl = $("sizeCustom");
 const framesPresetEl = $("framesPreset");
@@ -17,6 +19,8 @@ const promptNegEl = $("promptNeg");
 const promptNegHint = $("promptNegHint");
 const renderModeEl = $("renderMode");
 const renderModeHint = $("renderModeHint");
+const faceLockEl = $("faceLock");
+const faceLockHint = $("faceLockHint");
 const faceModeEl = $("faceMode");
 const faceModeHint = $("faceModeHint");
 const generateBtn = $("generate");
@@ -57,27 +61,7 @@ const refGroups = Object.fromEntries(
   ])
 );
 let promptTemplates = new Map();
-let styleTouched = false;
-let styleTemplate = "";
-
-promptStyleEl.addEventListener("change", () => {
-  styleTouched = true;
-});
-
-function syncStyleOptions(tpl) {
-  const styles = tpl?.styles || [];
-  if ((tpl?.name || "") !== styleTemplate) {
-    styleTouched = false;
-    styleTemplate = tpl?.name || "";
-  }
-  const keep = promptStyleEl.value;
-  promptStyleEl.innerHTML =
-    `<option value="">随机风格</option>` +
-    styles.map((s) => `<option value="${escapeHtml(s.key)}">${escapeHtml(s.label)}</option>`).join("");
-  const fallback = !styleTouched && styles.some((s) => s.key === tpl?.default_style) ? tpl.default_style : "";
-  promptStyleEl.value = styles.some((s) => s.key === keep) ? keep : fallback;
-  promptStyleEl.classList.toggle("hidden", !styles.length);
-}
+let activeTemplate = "";
 
 function parseNamedOption(raw) {
   const idx = raw.indexOf("|");
@@ -85,44 +69,119 @@ function parseNamedOption(raw) {
   return { label: raw.slice(0, idx).trim(), text: raw.slice(idx + 1).trim() };
 }
 
-function syncCameraOptions(tpl) {
-  const list = (tpl?.vars?.[""]?.camera || []).map(parseNamedOption);
-  const keep = promptCameraEl.value;
-  promptCameraEl.innerHTML =
-    `<option value="">随机镜头</option>` +
-    list.map((item, idx) => `<option value="${idx}">${escapeHtml(item.label)}</option>`).join("");
-  promptCameraEl.value = keep !== "" && Number(keep) >= 0 && Number(keep) < list.length ? keep : "";
-  promptCameraEl.classList.toggle("hidden", !list.length);
+function syncOptions(select, items, randomLabel, preferred) {
+  select.innerHTML =
+    `<option value="">${randomLabel}</option>` +
+    items.map(({ key, label }) => `<option value="${escapeHtml(key)}">${escapeHtml(label)}</option>`).join("");
+  select.value = items.some((item) => item.key === preferred) ? preferred : "";
+  select.classList.toggle("hidden", !items.length);
 }
 
 function syncFaceOptions(tpl) {
-  if (!faceModeEl) return;
-  const list = (tpl?.vars?.[""]?.face || []).map(parseNamedOption);
-  const keep = faceModeEl.value || "vary";
+  const list = tpl?.faces || [];
+  const keep = faceModeEl.value;
+  if (!tpl) {
+    faceModeEl.innerHTML = `<option value="manual">沿用手动提示词</option>`;
+    faceModeEl.value = "manual";
+    syncFaceModeHint();
+    return;
+  }
   faceModeEl.innerHTML =
-    `<option value="vary">随机不同国家顶级模特（不重复）</option>` +
-    `<option value="keep">保持固定人脸（默认首位）</option>` +
-    list.map((item, idx) => `<option value="pick:${idx}">指定 · ${escapeHtml(item.label)}</option>`).join("");
-  const valid =
-    keep === "vary" ||
-    keep === "keep" ||
-    (keep.startsWith("pick:") && Number(keep.slice(5)) >= 0 && Number(keep.slice(5)) < list.length);
-  faceModeEl.value = valid ? keep : "vary";
+    `<option value="">随机不同国家顶级模特（不重复）</option>` +
+    list.map(({ label }) => `<option value="pick:${escapeHtml(label)}">指定 · ${escapeHtml(label)}</option>`).join("");
+  if (list.some((f) => `pick:${f.label}` === keep)) {
+    faceModeEl.value = keep;
+  } else if (faceLockEl.value === "fixed" && list.length) {
+    faceModeEl.value = `pick:${list[0].label}`;
+  } else {
+    faceModeEl.value = "";
+  }
   syncFaceModeHint();
 }
 
-function applyPromptTemplate(name) {
-  const tpl = promptTemplates.get(name);
-  syncStyleOptions(tpl);
-  syncCameraOptions(tpl);
-  syncFaceOptions(tpl);
-  if (!tpl) return;
-  promptEl.value = tpl.prompt;
-  if (tpl.prompt_neg) promptNegEl.value = tpl.prompt_neg;
+const TEMPLATE_LABELS = {
+  supermodel: "T台走秀",
+  supermodel_makeup: "后台化妆",
+  supermodel_selfie: "超模自拍",
+  supermodel_offstage: "场下场面",
+};
+
+// Scene syntax: 名称 [镜头名, 镜头名] | English text. Without brackets all cameras apply.
+function prepareTemplate(tpl) {
+  const { vars, styles } = tpl;
+  const cameras = (vars[""]?.camera || []).map(parseNamedOption).map((c) => ({ ...c, key: c.label }));
+  const faces = (vars[""]?.face || []).map(parseNamedOption);
+  const scenes = [];
+  for (const style of [...styles, { key: "", label: "" }]) {
+    for (const raw of vars[style.key]?.scene || []) {
+      const named = parseNamedOption(raw);
+      const restriction = named.label.match(/\s*\[([^\]]+)\]$/);
+      const name = restriction ? named.label.slice(0, restriction.index) : named.label;
+      const allowed = restriction?.[1].split(/[,，]/).map((s) => s.trim());
+      if (allowed?.some((key) => !cameras.some((c) => c.key === key))) {
+        throw new Error(`${tpl.name} 的「${name}」引用了不存在的镜头，请检查 # camera`);
+      }
+      scenes.push({
+        key: `${style.key}:${raw.includes("|") ? name : raw}`,
+        style: style.key,
+        label: styles.length > 1 && style.label ? `${style.label} · ${name}` : name,
+        text: named.text,
+        cameras: allowed ? cameras.filter((c) => allowed.includes(c.key)) : cameras,
+      });
+    }
+  }
+  return { ...tpl, cameras, faces, scenes };
 }
 
-function pickRandom(list) {
-  return list[Math.floor(Math.random() * list.length)];
+function linkedOptions(tpl, style, sceneKey, cameraKey) {
+  const byStyle = (tpl?.scenes || []).filter((s) => !style || !s.style || s.style === style);
+  const scene = byStyle.find((s) => s.key === sceneKey);
+  const cameras = scene ? scene.cameras : (tpl?.cameras || []).filter(
+    (c) => !byStyle.length || byStyle.some((s) => s.cameras.includes(c))
+  );
+  const camera = cameras.find((c) => c.key === cameraKey);
+  const scenes = camera ? byStyle.filter((s) => s.cameras.includes(camera)) : byStyle;
+  return { scenes, scene, cameras, camera };
+}
+
+function syncLinkedOptions() {
+  const tpl = promptTemplates.get(promptTemplateEl.value);
+  const { scenes, cameras } = linkedOptions(tpl, promptStyleEl.value, promptSceneEl.value, promptCameraEl.value);
+  syncOptions(promptSceneEl, scenes, "随机场景", promptSceneEl.value);
+  syncOptions(promptCameraEl, cameras, "随机镜头", promptCameraEl.value);
+}
+
+promptStyleEl.addEventListener("change", () => {
+  promptSceneEl.value = "";
+  syncLinkedOptions();
+});
+promptSceneEl.addEventListener("change", () => {
+  const tpl = promptTemplates.get(promptTemplateEl.value);
+  const scene = tpl?.scenes.find((s) => s.key === promptSceneEl.value);
+  if (scene?.style) promptStyleEl.value = scene.style;
+  syncLinkedOptions();
+});
+promptCameraEl.addEventListener("change", syncLinkedOptions);
+
+function applyPromptTemplate(name) {
+  const tpl = promptTemplates.get(name);
+  const changed = name !== activeTemplate;
+  const previous = promptTemplates.get(activeTemplate);
+  activeTemplate = name;
+  if (changed) {
+    promptSceneEl.value = "";
+    promptCameraEl.value = "";
+  }
+  syncOptions(promptStyleEl, tpl?.styles || [], "随机风格", changed ? tpl?.default_style : promptStyleEl.value);
+  syncLinkedOptions();
+  syncFaceOptions(tpl);
+  if (!tpl) {
+    if (promptEl.value === previous?.prompt) promptEl.value = "";
+    if (promptNegEl.value === previous?.prompt_neg) promptNegEl.value = "";
+    return;
+  }
+  promptEl.value = tpl.prompt;
+  promptNegEl.value = tpl.prompt_neg || "";
 }
 
 const shuffleBags = new Map();
@@ -159,108 +218,115 @@ const FALLBACK_FACES = [
 ].map(parseNamedOption);
 
 function syncFaceModeHint() {
-  if (!faceModeEl || !faceModeHint) return;
-  const hasFaceRef = (refGroups.face?.items?.length || 0) > 0;
-  const mode = faceModeEl.value;
-  if (mode === "vary") {
-    faceModeHint.textContent = hasFaceRef
-      ? "已上传人脸参考图会优先锁脸；若想每次随机不同国家美女，建议先清空人脸参考图"
-      : "每次加入队列自动随机切换不同国家风格的顶级模特美女（连续不重复）";
-    faceModeHint.classList.toggle("warn", hasFaceRef);
-  } else if (mode.startsWith("pick:")) {
-    faceModeHint.textContent = hasFaceRef
-      ? "已上传人脸参考图会优先锁脸；清空参考图后会按所选国家美女风格生成"
-      : "固定按所选国家风格的顶级模特美女生成";
-    faceModeHint.classList.toggle("warn", hasFaceRef);
+  const hasFaceRef = refGroups.face.items.length > 0;
+  const tpl = promptTemplates.get(promptTemplateEl.value);
+  const list = tpl?.faces || [];
+  if (hasFaceRef) {
+    faceLockEl.value = "fixed";
+    faceLockEl.disabled = true;
+    faceModeEl.disabled = true;
+    faceLockHint.textContent = "已上传人脸参考图，自动锁定为固定人脸。";
+    faceModeHint.textContent = "使用上传的人脸，暂停模板脸型选择；清空人脸图后恢复。";
+    return;
+  }
+  faceLockEl.disabled = false;
+  const fixed = faceLockEl.value === "fixed";
+  if (!tpl) {
+    faceModeEl.disabled = true;
+    faceLockHint.textContent = fixed ? "固定沿用手动提示词，不额外随机附加脸型。" : "每次提交自动随机附加不同脸型描述。";
+    faceModeHint.textContent = "手动输入模式无需选择模板国家美女。";
+    return;
+  }
+  if (fixed) {
+    faceModeEl.disabled = false;
+    if (!faceModeEl.value && list.length) faceModeEl.value = `pick:${list[0].label}`;
+    faceLockHint.textContent = "每次任务使用同一位国家美女描述（严格锁同脸可再传 1 张人脸图）。";
+    faceModeHint.textContent = "可自由切换要固定的国家美女风格。";
   } else {
-    faceModeHint.textContent = hasFaceRef
-      ? "已上传人脸参考图，每次任务严格锁定同一张脸"
-      : "未上传人脸图时保持模板默认人脸描述不变（要严格锁同一张脸可上传 1 张人脸图）";
-    faceModeHint.classList.remove("warn");
+    faceModeEl.value = "";
+    faceModeEl.disabled = true;
+    faceLockHint.textContent = "每次加入队列自动切换不同国家顶级模特，连续不重复。";
+    faceModeHint.textContent = "如需指定固定某国美女，请先将左侧「人脸是否固定」改为「固定人脸」。";
   }
 }
 
-if (faceModeEl) faceModeEl.addEventListener("change", syncFaceModeHint);
+faceLockEl.addEventListener("change", syncFaceModeHint);
+faceModeEl.addEventListener("change", () => {
+  if (faceModeEl.value.startsWith("pick:")) faceLockEl.value = "fixed";
+  else if (faceModeEl.value === "") faceLockEl.value = "random";
+  syncFaceModeHint();
+});
 
-function styleOptions(vars, styles, name, styleKey) {
-  if (styleKey) return vars[styleKey]?.[name] || vars[""]?.[name] || [];
-  const pool = [];
-  for (const s of styles) {
-    for (const opt of vars[s.key]?.[name] || []) pool.push({ style: s.key, opt });
-  }
-  for (const opt of vars[""]?.[name] || []) pool.push({ style: "", opt });
-  return pool;
-}
-
-// Fills {var} placeholders from the selected template; one style is drawn per submit so outfit and scene match.
+// Resolve style → scene → camera before substitution, regardless of placeholder order.
 function expandTemplateVars(prompt, neg) {
   const tpl = promptTemplates.get(promptTemplateEl.value);
   const vars = tpl?.vars || {};
   const styles = tpl?.styles || [];
   let style = promptStyleEl.value;
-  const faceMode = faceModeEl?.value || "vary";
-  const varyFace = faceMode === "vary";
-  const picks = {};
-  let cameraLabel = "";
-  let faceLabel = "";
-  const fill = (text) =>
-    text.replace(/\{(\w+)\}/g, (whole, name) => {
-      if (picks[name]) return picks[name];
-      if (name === "camera") {
-        const list = (vars[""]?.camera || []).map(parseNamedOption);
-        if (!list.length) return whole;
-        const chosen =
-          promptCameraEl.value !== ""
-            ? list[Number(promptCameraEl.value)] || list[0]
-            : pickNoRepeat("camera", list);
-        cameraLabel = chosen.label;
-        picks[name] = chosen.text;
-        return picks[name];
-      }
-      if (name === "face") {
-        const list = (vars[""]?.face || []).map(parseNamedOption);
-        const pool = list.length ? list : FALLBACK_FACES;
-        let chosen = pool[0];
-        if (varyFace) {
-          chosen = pickNoRepeat("face", pool);
-        } else if (faceMode.startsWith("pick:")) {
-          chosen = pool[Number(faceMode.slice(5))] || pool[0];
-        }
-        faceLabel = chosen.label;
-        picks[name] = chosen.text;
-        return picks[name];
-      }
-      if (style) {
-        const options = styleOptions(vars, styles, name, style);
-        if (!options.length) return whole;
-        picks[name] = pickNoRepeat(`${style}:${name}`, options);
-        return picks[name];
-      }
-      // 随机风格：先抽一套有选项的风格，再抽具体衣服/场景，保证同一次生成风格一致。
-      const pool = styleOptions(vars, styles, name, "");
-      if (!pool.length) return whole;
-      const chosen = pickNoRepeat(`any:${name}`, pool);
-      if (chosen.style) style = chosen.style;
-      picks[name] = chosen.opt;
-      return picks[name];
+  const linked = linkedOptions(tpl, style, promptSceneEl.value, promptCameraEl.value);
+  if ((promptSceneEl.value && !linked.scene) || (promptCameraEl.value && !linked.camera)) {
+    throw new Error("场景与镜头不匹配，请重新选择。");
+  }
+  const slots = new Set(Array.from(`${prompt}\n${neg}`.matchAll(/\{(\w+)\}/g), (m) => m[1]));
+  const draw = (name, list) => {
+    const pool = list.map((item) => item.key ?? item);
+    return pickNoRepeat(JSON.stringify([tpl?.name, name, pool]), list);
+  };
+  if (linked.scene?.style) style = linked.scene.style;
+  if (!style && styles.length) {
+    const eligible = styles.filter(({ key }) => {
+      if (slots.has("scene") && !linked.scenes.some((s) => !s.style || s.style === key)) return false;
+      return !slots.has("outfit") || vars[key]?.outfit?.length || vars[""]?.outfit?.length;
     });
+    style = draw("style", eligible)?.key || "";
+  }
+  const scenePool = linked.scenes.filter((s) => !s.style || s.style === style);
+  const scene = slots.has("scene") ? linked.scene || draw("scene", scenePool) : null;
+  const camera = slots.has("camera") ? linked.camera || draw("camera", scene?.cameras || linked.cameras) : null;
+  const fixedFace = faceLockEl.value === "fixed";
+  const faceMode = faceModeEl.value;
+  const hasFaceRef = refGroups.face.items.length > 0;
+  const picks = new Map();
+  let faceLabel = "";
+  for (const name of slots) {
+    if (name === "camera") {
+      if (camera) picks.set(name, camera.text);
+    } else if (name === "scene") {
+      if (scene) picks.set(name, scene.text);
+    } else if (name === "face") {
+      if (hasFaceRef) {
+        picks.set(name, "");
+        faceLabel = "人脸参考图";
+        continue;
+      }
+      const pool = tpl?.faces.length ? tpl.faces : FALLBACK_FACES;
+      const chosen = !fixedFace
+        ? pickNoRepeat("face", pool)
+        : pool.find((f) => `pick:${f.label}` === faceMode) || pool[0];
+      faceLabel = chosen.label;
+      picks.set(name, chosen.text);
+    } else {
+      const options = vars[style]?.[name] || vars[""]?.[name];
+      if (options?.length) picks.set(name, parseNamedOption(draw(`${style}:${name}`, options)).text);
+    }
+  }
+  const fill = (text) => text.replace(/\{(\w+)\}/g, (whole, name) => picks.get(name) ?? whole);
   let filledPrompt = fill(prompt);
-  const filledNeg = fill(neg);
-  if (varyFace && !picks.face) {
+  if (!tpl && !hasFaceRef && !fixedFace && !slots.has("face")) {
     const extra = pickNoRepeat("face:fallback", FALLBACK_FACES);
     faceLabel = extra.label;
-    filledPrompt = `${filledPrompt}\n\nDistinct model appearance for this take: ${extra.text}.`;
+    filledPrompt += `\n\nDistinct model appearance for this take: ${extra.text}.`;
   }
   const label = styles.find((s) => s.key === style)?.label || (style ? style : "");
-  const outfitHint = picks.outfit ? picks.outfit.split(" / ")[0].slice(0, 36) : "";
   return {
     prompt: filledPrompt,
-    neg: filledNeg,
+    neg: fill(neg),
     label,
-    cameraLabel,
-    faceLabel: faceMode === "keep" ? "" : faceLabel,
-    outfitHint,
-    used: Object.keys(picks).length > 0,
+    cameraLabel: camera?.label,
+    sceneLabel: scene?.label,
+    faceLabel,
+    outfitHint: picks.get("outfit")?.split(" / ")[0].slice(0, 36),
+    used: picks.size > 0,
   };
 }
 
@@ -268,12 +334,22 @@ async function loadPromptTemplates({ apply = true } = {}) {
   const res = await fetch("/api/prompts", { cache: "no-store" });
   if (!res.ok) throw new Error("无法读取提示词模板");
   const data = await res.json();
-  const list = data.prompts || [];
+  const list = [];
+  const errors = [];
+  for (const tpl of data.prompts || []) {
+    try {
+      list.push(prepareTemplate(tpl));
+    } catch (error) {
+      errors.push(error.message);
+    }
+  }
+  promptConfigHint.textContent = errors.length ? `已跳过配置有误的模板：${errors.join("；")}` : "";
+  promptConfigHint.classList.toggle("hidden", !errors.length);
   promptTemplates = new Map(list.map((p) => [p.name, p]));
   const keep = promptTemplateEl.value;
   promptTemplateEl.innerHTML =
     `<option value="">（手动输入）</option>` +
-    list.map((p) => `<option value="${escapeHtml(p.name)}">${escapeHtml(p.name)}.md</option>`).join("");
+    list.map((p) => `<option value="${escapeHtml(p.name)}">${escapeHtml(TEMPLATE_LABELS[p.name] || p.name)}</option>`).join("");
   const pick = promptTemplates.has(keep) ? keep : promptTemplates.has(data.default) ? data.default : list[0]?.name || "";
   promptTemplateEl.value = pick;
   if (apply) applyPromptTemplate(pick);
@@ -889,6 +965,7 @@ async function onGenerate() {
     const warn = data.warning ? `${data.warning} ` : "";
     const parts = [];
     if (expanded.used && expanded.label) parts.push(`本次风格：${expanded.label}`);
+    if (expanded.sceneLabel) parts.push(`场景：${expanded.sceneLabel}`);
     if (expanded.cameraLabel) parts.push(`镜头：${expanded.cameraLabel}`);
     if (expanded.faceLabel) parts.push(`脸型：${expanded.faceLabel}`);
     if (expanded.outfitHint) parts.push(`衣服：${expanded.outfitHint}…`);

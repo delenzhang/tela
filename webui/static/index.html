@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/styles.css?v=20261211j" />
+  <link rel="stylesheet" href="/styles.css?v=20261215a" />
 </head>
 <body>
   <div class="atmosphere" aria-hidden="true"></div>
@@ -24,25 +24,29 @@
       <div class="prompt-head">
         <label class="field-label" for="prompt">Prompt</label>
         <div class="prompt-template">
-          <select id="promptTemplate" aria-label="提示词模板" title="comfyui/prompt/*.md">
+          <select id="promptTemplate" aria-label="场景" title="选择大场景：T台走秀、后台化妆、超模自拍、场下场面">
             <option value="">（手动输入）</option>
           </select>
-          <select id="promptStyle" class="hidden" aria-label="服装风格" title="每次生成从该风格随机抽取一套 {outfit} / {scene}；选随机风格则先随机风格再抽衣服">
+          <select id="promptStyle" class="hidden" aria-label="服装风格" title="和具体场景联动：换风格后，场景列表只保留这一风格">
             <option value="">随机风格</option>
           </select>
-          <select id="promptCamera" class="hidden" aria-label="镜头语言" title="选择本次生成使用的 {camera} 镜头语言">
+          <select id="promptScene" class="hidden" aria-label="具体场景" title="选择具体画面，同时匹配服装风格和可用镜头">
+            <option value="">随机场景</option>
+          </select>
+          <select id="promptCamera" class="hidden" aria-label="镜头语言" title="只列出适用的镜头；固定镜头后只随机匹配的场景">
             <option value="">随机镜头</option>
           </select>
           <button id="promptReload" type="button" class="template-reload-btn" title="重新读取 comfyui/prompt/ 下的文件">重新加载</button>
         </div>
       </div>
+      <small id="promptConfigHint" class="field-hint warn hidden" role="alert"></small>
       <textarea
         id="prompt"
         rows="8"
         placeholder="竖屏建议写清：镜头（中景/全身）、人物动作、场景、光线。例：竖屏 9:16，中景全身，黄仁勋穿黑色皮夹克在展台前挥手微笑，背景是科技展会 LED 墙，柔光，写实。"
       ></textarea>
       <small class="field-hint prompt-tip">
-        画面与文字不符时：选「质量优先」、写长一点（谁、在哪、做什么、镜头构图）；用 &lt;Face 1&gt; / &lt;Body 1&gt; 指代人脸 / 身材参考图；可先用低分辨率短片段试 prompt。
+        场景和镜头会互相筛选。找不到想要的选项时，先把风格、场景和镜头切回随机。用 &lt;Face 1&gt; / &lt;Body 1&gt; 指代人脸 / 身材参考图。
       </small>
 
       <label class="field-label" for="promptNeg">负向描述（可选）</label>
@@ -161,10 +165,17 @@
           <small id="renderModeHint" class="field-hint"></small>
         </label>
         <label>
-          人脸 / 国家美女
+          人脸是否固定
+          <select id="faceLock">
+            <option value="random" selected>不固定 · 每次随机</option>
+            <option value="fixed">固定人脸</option>
+          </select>
+          <small id="faceLockHint" class="field-hint"></small>
+        </label>
+        <label>
+          国家美女风格
           <select id="faceMode">
-            <option value="vary" selected>随机不同国家顶级模特（不重复）</option>
-            <option value="keep">保持固定人脸（默认首位）</option>
+            <option value="">随机不同国家顶级模特（不重复）</option>
           </select>
           <small id="faceModeHint" class="field-hint"></small>
         </label>
@@ -214,6 +225,6 @@
     </section>
   </main>
 
-  <script src="/app.js?v=20261211j"></script>
+  <script src="/app.js?v=20261215b"></script>
 </body>
 </html>

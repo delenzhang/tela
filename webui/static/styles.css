@@ -182,13 +182,16 @@ input:focus {
 
 .prompt-template {
   display: flex;
+  flex-wrap: wrap;
+  max-width: 100%;
   align-items: center;
   gap: 8px;
 }
 
 .prompt-template select {
   width: auto;
-  min-width: 160px;
+  min-width: min(160px, 100%);
+  max-width: 100%;
   padding: 6px 10px;
   font-size: 14px;
   border-radius: 999px;
