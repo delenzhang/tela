@@ -4,20 +4,20 @@
 
 {face}
 
-Match the facial features, identity, hairstyle and hair color of <Face 1>. Her expression changes naturally during the makeup session.
+Use the exact face, facial features, and natural hairstyle of <Face 1>.
+Match only the slim body proportions of <Body 1> without copying its face, hair, or outfit.
 
-Follow the exact body proportions, silhouette, waist-to-hip ratio, and full 38F bust volume from <Body 1> without any body mismatch or altered proportions, maintaining a tall, well-proportioned, athletic yet feminine hourglass figure with a slender waist—never flat-chested, deflated, or small-busted. Take only the body shape from <Body 1>: never copy its face, hairstyle, clothing, or background; her face always comes from <Face 1>.
+She has a tall, slim, slender supermodel build with a narrow ribcage, very slim waist, delicate collarbone, lean toned arms, and a full 38G bust volume. Her expression shifts naturally during the makeup session.
 
-Backstage makeup outfit: {outfit}
-The top features a structured opaque double-layered bodice or thick lined satin robe with smooth flat interior lining—completely opaque, seamless, and smooth on the exterior with zero fabric tension peaks, zero sharp apex highlights, and no stickers or patches on the outside.
+Backstage makeup outfit: {outfit}. The structured opaque double-layered bodice or thick lined satin robe holds a smooth matte shape across the bust with thick interior lining.
 
-Backstage action and environment: {scene}
+Backstage action and environment: {scene}. She moves with relaxed natural posture, subtle breathing, candid blinks, and unhurried gestures.
 
-Live-action 35mm behind-the-scenes footage of a real woman filmed on location: visible skin pores, slight natural facial asymmetry, moist eyes, authentic warm vanity bulb reflections in her pupils, natural candid breathing and subtle head turns, with no plastic skin, no airbrushed texture, no distorted anatomy, and zero frame flickering or CGI look.
+Live-action 35mm behind-the-scenes footage of a real woman filmed on location: visible skin pores, natural skin texture, slight natural facial asymmetry, moist eyes reflecting the warm vanity bulbs, and natural candid micro-expressions.
 ```
 # negative_prompt
 ```
-different face from <Face 1>, face copied from <Body 1>, clothing copied from <Body 1>, body mismatch with <Body 1>, altered body proportions from <Body 1>, Black woman, African descent, afro-textured hair, flat chest, deflated bust, small bust, nudity, nsfw, nipples, poke-through, nipple outline, sharp apex highlights, fabric tension peaks, tight clingy satin, thin fabric, wet cling fabric, sheer cloth, see-through top, visible pasties, stickers on chest, patches on bust, wardrobe malfunction, horizontal frame, plastic skin, airbrushed texture, distorted anatomy, extra hands, extra fingers, deformed makeup brush, frame flickering, CGI look
+different face from <Face 1>, face copied from <Body 1>, clothing copied from <Body 1>, body mismatch with <Body 1>, wide waist, thick torso, heavy build, chubby, muscular bulk, flat chest, deflated bust, small bust, nudity, nsfw, nipples, poke-through, nipple outline, sharp apex highlights, fabric tension peaks, tight clingy satin, thin fabric, wet cling fabric, sheer cloth, see-through top, visible pasties, stickers on chest, patches on bust, wardrobe malfunction, horizontal frame, plastic skin, airbrushed texture, distorted anatomy, extra hands, extra fingers, deformed makeup brush, frame flickering, CGI look
 ```
 
 # default_style makeup

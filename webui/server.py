@@ -28,6 +28,7 @@ HISTORY_FILE = DATA / "history.json"
 
 TELA_EXE = Path(os.environ.get("TELA_EXE", REPO / "dist" / "tela" / "bin" / "tela.exe"))
 MODELS_DIR = Path(os.environ.get("TELA_MODELS", REPO / "models"))
+TOKENIZER_DIR = Path(os.environ.get("TELA_TOKENIZER", REPO / "native" / "assets" / "qwen2-tokenizer"))
 PROMPTS_DIR = Path(os.environ.get("TELA_WEBUI_PROMPTS", REPO / "comfyui" / "prompt"))
 DEFAULT_PROMPT = os.environ.get("TELA_WEBUI_DEFAULT_PROMPT", "supermodel")
 HOST = os.environ.get("TELA_WEBUI_HOST", "0.0.0.0")
@@ -199,6 +200,32 @@ REF_HINTS = {
 
 
 REF_FALLBACK = {"face": "a real woman appearing on camera", "body": "a real woman appearing on camera"}
+REF_DIRECTIVE_START = re.compile(
+    r"^(?:Use the exact|Match(?:\s+only)?|Follow the exact|Take only|Keep the person's exact)\b",
+    re.IGNORECASE,
+)
+
+
+def strip_missing_ref_directives(text: str, slots: dict[str, list[int]]) -> str:
+    """Drop standalone ref-matching directives when no image was uploaded for that kind."""
+    paragraphs: list[str] = []
+    for para in text.split("\n"):
+        if not para.strip():
+            paragraphs.append("")
+            continue
+        sentences = re.split(r"(?<=[.!?。！？])\s+", para.strip())
+        kept = [
+            s
+            for s in sentences
+            if s
+            and not (
+                REF_DIRECTIVE_START.match(s)
+                and any(not slots[m.group(1).lower()] for m in REF_TAG.finditer(s))
+            )
+        ]
+        if kept:
+            paragraphs.append(" ".join(kept))
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(paragraphs)).strip()
 
 
 def ref_kinds_of(job: dict[str, Any]) -> list[str]:
@@ -219,9 +246,9 @@ def missing_ref_kinds(text: str, kinds: list[str]) -> list[str]:
 def resolve_ref_tags(text: str, kinds: list[str], *, is_neg: bool = False) -> str:
     """Rewrite <Face N> / <Body N> placeholders into tela's <Picture K> indices.
 
-    If a ref kind has 0 uploaded images, gracefully fall back so templates can be
-    debugged without uploading photos. Still raise if the user uploaded some images
-    of that kind but referenced an out-of-range index (e.g. <Face 2> with 1 face).
+    If a ref kind has 0 uploaded images, omit standalone ref-matching directives or
+    gracefully fall back so templates work cleanly without uploaded photos. Still raise
+    if the user uploaded some images of that kind but referenced an out-of-range index.
     """
     slots = {kind: [i + 1 for i, k in enumerate(kinds) if k == kind] for kind in REF_KINDS}
 
@@ -242,6 +269,8 @@ def resolve_ref_tags(text: str, kinds: list[str], *, is_neg: bool = False) -> st
             if sep:
                 kept.append(sep)
         text = "".join(kept).strip(" ,，\n")
+    else:
+        text = strip_missing_ref_directives(text, slots)
 
     def sub(m: re.Match[str]) -> str:
         kind = m.group(1).lower()
@@ -493,6 +522,8 @@ def run_job(job: dict[str, Any]) -> None:
                 "render",
                 "--models",
                 str(MODELS_DIR),
+                "--tokenizer",
+                str(TOKENIZER_DIR),
                 "--checkpoint",
                 CHECKPOINT,
                 "--quant",

@@ -4,20 +4,20 @@
 
 {face}
 
-Match the facial features, identity, hairstyle and hair color of <Face 1>. Her expression changes naturally with the action.
+Use the exact face, facial features, and natural hairstyle of <Face 1>.
+Match only the slim body proportions of <Body 1> without copying its face, hair, or outfit.
 
-Follow the exact body proportions, silhouette, waist-to-hip ratio, and full 38F bust volume from <Body 1> without any body mismatch or altered proportions, maintaining a tall, well-proportioned, athletic yet feminine hourglass figure with a slender waist and long legs—never flat-chested, deflated, or small-busted. Take only the body shape from <Body 1>: never copy its face, hairstyle, clothing, or background; her face always comes from <Face 1>.
+She is a tall, slim, slender supermodel with a narrow ribcage, very slim waist, narrow hips, lean toned arms, long slender legs, and a full 38G bust volume. Her expression and posture shift naturally with the action.
 
-Outfit: {outfit}
-The garment features a structured opaque double-layered bodice with thick smooth flat foam lining sewn completely inside—seamless and invisible from the outside, creating a smooth uniform matte fabric surface with zero fabric tension peaks, zero sharp apex highlights, and no stickers or patches on the exterior.
+Outfit: {outfit}. The structured opaque double-layered bodice holds a smooth matte shape across the bust with thick interior lining.
 
-Scene and action: {scene}
+Scene and action: {scene}. She moves with relaxed natural posture, authentic human weight, and fluid unhurried motion.
 
-Live-action 35mm cinema footage of a real woman filmed on location: authentic environmental lighting, visible skin pores, slight natural facial asymmetry, moist eyes, natural human weight and fluid motion, with no plastic skin, no airbrushed texture, no distorted anatomy, and zero frame flickering or CGI look.
+Live-action 35mm cinema footage of a real woman filmed on location: authentic environmental lighting, visible skin pores, natural skin texture, slight natural facial asymmetry, moist eyes, and continuous natural motion.
 ```
 # negative_prompt
 ```
-different face from <Face 1>, face copied from <Body 1>, clothing copied from <Body 1>, body mismatch with <Body 1>, altered body proportions from <Body 1>, Black woman, African descent, afro-textured hair, flat chest, deflated bust, small bust, nudity, nsfw, nipples, poke-through, nipple outline, sharp apex highlights, fabric tension peaks, tight clingy satin, thin fabric, wet cling fabric, sheer cloth, see-through top, visible pasties, stickers on chest, patches on bust, wardrobe malfunction, horizontal frame, plastic skin, airbrushed texture, distorted anatomy, frame flickering, CGI look
+different face from <Face 1>, face copied from <Body 1>, clothing copied from <Body 1>, body mismatch with <Body 1>, wide waist, thick torso, heavy build, chubby, muscular bulk, flat chest, deflated bust, small bust, nudity, nsfw, nipples, poke-through, nipple outline, sharp apex highlights, fabric tension peaks, tight clingy satin, thin fabric, wet cling fabric, sheer cloth, see-through top, visible pasties, stickers on chest, patches on bust, wardrobe malfunction, horizontal frame, plastic skin, airbrushed texture, distorted anatomy, frame flickering, CGI look
 ```
 
 # outfit:redcarpet 红毯晚宴

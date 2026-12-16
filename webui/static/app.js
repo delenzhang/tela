@@ -104,7 +104,15 @@ const TEMPLATE_LABELS = {
   supermodel_makeup: "后台化妆",
   supermodel_selfie: "超模自拍",
   supermodel_offstage: "场下场面",
+  supermodel_vlog: "超模口播Vlog",
+  supermodel_studio: "影棚硬照反差",
+  supermodel_paparazzi: "狗仔街拍围堵",
 };
+const AUDIO_TEMPLATES = new Set(["supermodel_vlog", "supermodel_studio", "supermodel_paparazzi"]);
+let audioTouched = false;
+audioEl?.addEventListener("change", () => {
+  audioTouched = true;
+});
 
 // Scene syntax: 名称 [镜头名, 镜头名] | English text. Without brackets all cameras apply.
 function prepareTemplate(tpl) {
@@ -175,6 +183,10 @@ function applyPromptTemplate(name) {
   syncOptions(promptStyleEl, tpl?.styles || [], "随机风格", changed ? tpl?.default_style : promptStyleEl.value);
   syncLinkedOptions();
   syncFaceOptions(tpl);
+  if (changed && !audioTouched && audioEl) {
+    if (AUDIO_TEMPLATES.has(name)) audioEl.value = "generate";
+    else if (tpl) audioEl.value = "none";
+  }
   if (!tpl) {
     if (promptEl.value === previous?.prompt) promptEl.value = "";
     if (promptNegEl.value === previous?.prompt_neg) promptNegEl.value = "";

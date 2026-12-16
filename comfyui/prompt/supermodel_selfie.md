@@ -4,20 +4,20 @@
 
 {face}
 
-Match the facial features, identity, hairstyle and hair color of <Face 1>. Her expression changes naturally as she films.
+Use the exact face, facial features, and natural hairstyle of <Face 1>.
+Match only the slim body proportions of <Body 1> without copying its face, hair, or outfit.
 
-Follow the exact body proportions, silhouette, waist-to-hip ratio, and full 38F bust volume from <Body 1> without any body mismatch or altered proportions, maintaining a tall, well-proportioned, athletic yet feminine hourglass figure with a slender waist—never flat-chested, deflated, or small-busted. Take only the body shape from <Body 1>: never copy its face, hairstyle, clothing, or background; her face always comes from <Face 1>.
+She has a tall, slim, slender supermodel build with a narrow ribcage, very slim waist, narrow hips, lean toned arms, and a full 38G bust volume. Her expression shifts naturally as she films.
 
-Selfie outfit: {outfit}
-The top features a structured opaque double-layered bodice with thick smooth flat foam lining sewn completely inside—seamless and invisible from outside, creating a smooth uniform matte fabric surface with zero fabric tension peaks, zero sharp apex highlights, and no stickers or patches on the exterior.
+Selfie outfit: {outfit}. The structured opaque double-layered bodice holds a smooth matte shape across the bust with thick interior lining.
 
-Selfie action and setting: {scene}
+Selfie action and setting: {scene}. She moves naturally with relaxed posture, natural breathing, candid eye blinks, and easy handheld motion.
 
-Authentic live-action vertical smartphone selfie video of a real woman: natural handheld micro-movement, visible skin pores, slight natural facial asymmetry, moist eyes with real catchlights, candid blinking and a relaxed smile.
+Authentic unretouched smartphone selfie video of a real woman: natural handheld micro-movement, visible skin pores, natural skin texture, slight natural facial asymmetry, moist eyes with real catchlights, and a relaxed genuine smile.
 ```
 # negative_prompt
 ```
-different face from <Face 1>, face copied from <Body 1>, clothing copied from <Body 1>, body mismatch with <Body 1>, altered body proportions from <Body 1>, Black woman, African descent, afro-textured hair, flat chest, deflated bust, small bust, nudity, nsfw, nipples, poke-through, nipple outline, sharp apex highlights, fabric tension peaks, tight clingy satin, thin fabric, wet cling fabric, sheer cloth, see-through top, visible pasties, stickers on chest, patches on bust, wardrobe malfunction, horizontal frame, plastic skin, heavy beauty filter, airbrushed texture, distorted anatomy, extra fingers, deformed phone, frame flickering, CGI look
+different face from <Face 1>, face copied from <Body 1>, clothing copied from <Body 1>, body mismatch with <Body 1>, wide waist, thick torso, heavy build, chubby, muscular bulk, flat chest, deflated bust, small bust, nudity, nsfw, nipples, poke-through, nipple outline, sharp apex highlights, fabric tension peaks, tight clingy satin, thin fabric, wet cling fabric, sheer cloth, see-through top, visible pasties, stickers on chest, patches on bust, wardrobe malfunction, horizontal frame, plastic skin, heavy beauty filter, airbrushed texture, distorted anatomy, extra fingers, deformed phone, frame flickering, CGI look
 ```
 
 # default_style selfie
@@ -25,7 +25,7 @@ different face from <Face 1>, face copied from <Body 1>, clothing copied from <B
 # outfit:selfie 自拍穿搭
 - a structured opaque black matte square-neck corset top with thick smooth flat foam lining sewn inside, paired with high-waisted tailored denim jeans and delicate layered gold necklaces
 - a heavyweight opaque ivory ribbed-knit sweetheart-neck top with thick smooth flat interior lining, paired with a beige wool blazer draped over her shoulders and small gold hoop earrings
-- a structured double-layered matte blush-pink duchesse-satin camisole with thick smooth flat lining inside, paired with high-waisted cream wide-leg trousers and a dainty pearl pendant
+- a structured double-layered matte blush-pink duchesse-satin bodice with thick smooth flat lining inside, paired with high-waisted cream wide-leg trousers and a dainty pearl pendant
 - an opaque crimson velvet structured sweetheart bodice with smooth flat foam lining inside, paired with tailored black high-waisted trousers and sparkling drop earrings
 - a heavyweight opaque white athletic zip-up jacket worn half-zipped over a thick double-layered matte black structured crop top with smooth flat lining inside, sporty chic styling
 

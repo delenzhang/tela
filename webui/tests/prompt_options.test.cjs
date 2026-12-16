@@ -90,7 +90,7 @@ test("all configured scenes: fixed choice, matching outfit and camera, random dr
       promptCamera.select(camera);
       for (let i = 0; i < 12; i++) {
         const text = await ui.submit();
-        assert.match(text, /38F/);
+        assert.match(text, /38G/);
         const block = Object.values(tpl.vars).find((g) => g.outfit?.some((o) => text.includes(o)));
         const scene = block.scene.find((s) => text.includes(s.split(" | ")[1]));
         const shot = tpl.vars[""].camera.find((c) => text.includes(c.split(" | ")[1]));
@@ -153,7 +153,7 @@ test("bad camera metadata is isolated; manual prompts only add a face when reque
   ui.faceLock.innerHTML = `<option value="random">不固定</option><option value="fixed">固定</option>`;
   assert.match(ui.promptConfigHint.textContent, /bad/);
   assert.ok(!ui.promptTemplate.options().includes("bad"));
-  assert.match(await ui.submit(), /38F/);
+  assert.match(await ui.submit(), /38G/);
   ui.promptTemplate.select("");
   ui.faceLock.select("fixed");
   assert.equal(ui.prompt.value, "");
@@ -179,4 +179,53 @@ test("random offstage choices cycle through styles and all corresponding scenes"
     if (i === 3) assert.equal(styles.size, 4);
   }
   assert.equal(scenes.size, 8);
+});
+
+test("new anti-AI supermodel templates: styles, cameras, audio defaults, and clean expansion", async () => {
+  const ui = await studio();
+  const { promptTemplate, promptScene, promptStyle, promptCamera, audio } = ui;
+  audio.innerHTML = `<option value="none">无声</option><option value="generate">生成环境音</option>`;
+  audio.value = "none";
+
+  for (const name of ["supermodel_vlog", "supermodel_studio", "supermodel_paparazzi"]) {
+    const tpl = templates.find((t) => t.name === name);
+    assert.ok(tpl, `Missing template ${name}`);
+    promptTemplate.select(tpl.name);
+    assert.equal(audio.value, "generate");
+    assert.equal(promptStyle.value, tpl.default_style);
+    const scenes = promptScene.options();
+    const cameras = promptCamera.options();
+    assert.equal(scenes.length, Object.values(tpl.vars).flatMap((g) => g.scene || []).length);
+    assert.ok(scenes.length >= 6 && cameras.length >= 3);
+
+    for (const key of scenes) {
+      promptStyle.select("");
+      promptCamera.select("");
+      promptScene.select(key);
+      const style = key.split(":")[0];
+      assert.equal(promptStyle.value, style);
+      const group = tpl.vars[style];
+      const raw = group.scene.find((s) => s.startsWith(key.slice(style.length + 1) + " "));
+      const valid = promptCamera.options();
+      assert.ok(valid.length);
+      for (const camera of ["", ...valid]) {
+        promptCamera.select(camera);
+        const text = await ui.submit();
+        assert.doesNotMatch(text, /38G/);
+        assert.ok(text.includes(raw.split(" | ")[1]));
+        assert.ok(group.outfit.some((o) => text.includes(o)));
+        assert.ok(tpl.vars[""].camera.some((c) => {
+          const [camName, description] = c.split(" | ");
+          return (camera ? camera === camName : valid.includes(camName)) && text.includes(description);
+        }));
+      }
+    }
+  }
+
+  // Switching back to a silent template restores audio=none until user overrides audio.
+  promptTemplate.select("supermodel");
+  assert.equal(audio.value, "none");
+  audio.select("none");
+  promptTemplate.select("supermodel_vlog");
+  assert.equal(audio.value, "none");
 });

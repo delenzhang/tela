@@ -4,40 +4,40 @@
 
 {face}
 
-Use the exact face, facial features, and identity from <Face 1>, keeping her natural hair style and color. She walks calmly and smoothly down the center of the long runway.
+Use the exact face, facial features, and natural hairstyle of <Face 1>.
+Match only the slim body proportions of <Body 1> without copying its face, hair, or outfit.
 
-Follow the exact body proportions, silhouette, waist-to-hip ratio, and full 38F bust volume from <Body 1> without any body mismatch or altered proportions, maintaining a tall, well-proportioned, athletic yet feminine hourglass figure with a slender waist and long legs—never flat-chested, deflated, or small-busted. Take only the body shape from <Body 1>: never copy its face, hairstyle, clothing, or background; her face always comes from <Face 1>.
+She is a tall, slim, slender supermodel with a narrow ribcage, very slim waist, narrow hips, lean toned arms, long slender legs, and a full 38G bust volume. She walks calmly and smoothly down the center of the long runway.
 
-Victoria's Secret supermodel runway outfit: {outfit}
-The garment is tailored with either a wide sweetheart neckline or a structured square neckline anchored by supportive shoulder straps, featuring a double-layered structured bodice with thick, smooth flat foam lining sewn completely inside—seamless and invisible from the outside, creating a completely smooth, uniform, rounded matte fabric surface with zero fabric tension peaks, zero sharp apex highlights, and no stickers, patches, or covers on the exterior. The neckline cleanly frames her collarbone and upper bust contour while cleavage opens at the center only up to half the bust height, and each cup stays fully covered by thick, opaque outer fabric that never clings or shifts.
+Victoria's Secret runway outfit: {outfit}. The structured opaque double-layered bodice holds a smooth matte shape across the bust with supportive straps and thick interior lining.
 
-As she walks with a steady, unhurried stride, her body moves with authentic human weight and natural gravity—showing only a gentle, organic, low-frequency rhythm synchronized with her footsteps, firmly stabilized by the structured bodice lining, with zero unnatural high-frequency jiggling, no exaggerated bouncing, and no stiff mannequin movement.
+As she walks with a natural, unhurried stride, her body moves with authentic human weight, relaxed posture, and organic motion synchronized with her footsteps.
 
-Sleek dark runway floor reflecting soft stage lights, with a tall vertical LED screen in the background displaying {scene}
+Sleek dark runway floor reflecting soft stage lights, with a tall vertical LED screen in the background displaying {scene}.
 
-Live-action 35mm footage of a real woman filmed on location: visible skin pores, slight natural facial asymmetry, moist eyes, and continuous human motion under the venue's stage lighting, with no plastic skin, no airbrushed texture, no distorted anatomy, and zero frame flickering or CGI look.
+Live-action 35mm footage of a real woman filmed on location: visible skin pores, natural skin texture, slight natural facial asymmetry, moist eyes with real stage-light catchlights, and continuous human motion under the venue's lighting.
 ```
 # negative_prompt
 ```
-different face from <Face 1>, face copied from <Body 1>, clothing copied from <Body 1>, body mismatch with <Body 1>, altered body proportions from <Body 1>, Black woman, African descent, afro-textured hair, flat chest, deflated bust, small bust, nudity, nsfw, nipples, poke-through, nipple outline, sharp apex highlights, fabric tension peaks, tight clingy satin, thin fabric, wet cling fabric, sheer cloth, see-through top, visible pasties, stickers on chest, patches on bust, more than half bust bare, wardrobe malfunction, cropped head, horizontal frame, plastic skin, airbrushed texture, unnatural high-frequency jiggling, exaggerated bouncing, cartoonish jelly physics, stiff mannequin, distorted anatomy, frame flickering, CGI look
+different face from <Face 1>, face copied from <Body 1>, clothing copied from <Body 1>, body mismatch with <Body 1>, wide waist, thick torso, heavy build, chubby, muscular bulk, flat chest, deflated bust, small bust, nudity, nsfw, nipples, poke-through, nipple outline, sharp apex highlights, fabric tension peaks, tight clingy satin, thin fabric, wet cling fabric, sheer cloth, see-through top, visible pasties, stickers on chest, patches on bust, wardrobe malfunction, cropped head, horizontal frame, plastic skin, airbrushed texture, unnatural high-frequency jiggling, exaggerated bouncing, stiff mannequin, distorted anatomy, frame flickering, CGI look
 ```
 
 <!-- 中文说明（不进模型）：
      人种：白人 / 东亚人 / 欧亚混血。不要出现黑人。
-     身材设定为 38F，厚实不透明内衬，外层平滑。景别由所选镜头决定。
+     身材设定为苗条高挑纤细超模体型 + 38G，厚实不透明内衬，外层平滑。景别由所选镜头决定。
      场景可指定或随机；服装从同一风格中抽取。 -->
 
 # default_style vs
 
 # outfit:vs 维密
 - a Victoria's Secret angel look: a structured black wool-blend bomber worn open over a thick double-layered matte black bustier with smooth flat foam lining sewn inside, uniform smooth outer fabric, high-waisted opaque black tailored shorts, crystal wing harness, and black stilettos
-- a Victoria's Secret fashion-show set: a fully lined structured crimson velvet blazer dress with thick smooth flat foam lining inside, a center cleavage slit only up to half bust height, uniform matte outer fabric, slim black belt, and nude stilettos
-- a Victoria's Secret glam loungewear runway look: a heavy matte blush duchesse-satin structured camisole with thick smooth flat foam lining sewn inside, uniform smooth outer fabric, matching high-waisted tailored trousers, a heavy matte robe open at the sides only, and clear mules
+- a Victoria's Secret fashion-show set: a fully lined structured crimson velvet blazer dress with thick smooth flat foam lining inside, a structured modest sweetheart neckline, uniform matte outer fabric, slim black belt, and nude stilettos
+- a Victoria's Secret glam loungewear runway look: a heavy matte blush duchesse-satin structured bodice with thick smooth flat foam lining sewn inside, uniform smooth outer fabric, matching high-waisted tailored trousers, a heavy matte robe open at the sides only, and clear mules
 - a Victoria's Secret sporty luxe look: a heavyweight white ribbed-knit crop hoodie over a thick double-layered matte athletic crop top with smooth flat lining inside, high-waisted opaque black bike shorts, white sneakers, and a small logo belt bag
-- a Victoria's Secret evening angel look: a floor-length heavy matte champagne duchesse-satin column gown with a structured boned bodice and thick smooth flat lining inside, a controlled center cleavage opening only up to half bust height, high side slit below the hip, crystal straps, and metallic heels
+- a Victoria's Secret evening angel look: a floor-length heavy matte champagne duchesse-satin column gown with a structured boned bodice and thick smooth flat lining inside, a structured sweetheart neckline, high side slit below the hip, crystal straps, and metallic heels
 - a Victoria's Secret pink-nation runway look: a structured hot-pink gabardine trench worn open over a thick double-layered matte pink bodysuit with smooth flat lining sewn inside, uniform smooth outer fabric, and black pointed pumps
 - a Victoria's Secret crystal bustier look: a structured navy duchesse-satin boned bustier with thick smooth flat foam lining sewn inside, uniform smooth outer fabric, high-waisted opaque navy wide-leg trousers, a crystal belt, and silver stilettos
-- a Victoria's Secret white angel look: a heavy matte ivory duchesse-satin mini dress with a structured boned bodice and thick smooth flat lining inside, sweetheart neckline with center cleavage only up to half bust height, white feather bolero, and white platform heels
+- a Victoria's Secret white angel look: a heavy matte ivory duchesse-satin mini dress with a structured boned bodice and thick smooth flat lining inside, structured sweetheart neckline, white feather bolero, and white platform heels
 - a Victoria's Secret leather-luxe look: a structured chocolate leather moto jacket over a thick double-layered matte cream bustier top with smooth flat lining sewn inside, high-waisted opaque brown leather mini skirt, and ankle boots
 - a Victoria's Secret emerald runway look: a fully lined heavy matte emerald duchesse-satin structured wrap top with thick smooth flat lining sewn inside, matching high-waisted opaque midi skirt, gold hoop earrings, and gold heels
 - a Victoria's Secret holiday look: a structured deep-red velvet romper with thick smooth flat foam lining sewn inside, uniform matte outer fabric, thin black bow at the waist, opaque tights, and black stilettos
