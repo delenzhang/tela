@@ -41,12 +41,16 @@ const queueSection = $("queueSection");
 const queueCountEl = $("queueCount");
 const queueListEl = $("queueList");
 
+const historyTabsEl = $("historyTabs");
 const historyList = $("historyList");
 const historyCount = $("historyCount");
 
 let pollTimer = null;
 let submitting = false;
 let lastQueueSig = "";
+let lastHistoryItems = [];
+let activeHistoryWeek = "";
+let lastHistoryTabsSig = "";
 const MAX_REFS = 4;
 const REF_KINDS = { face: { label: "人脸", tag: "Face" }, body: { label: "身材", tag: "Body" } };
 const refGroups = Object.fromEntries(
@@ -107,8 +111,10 @@ const TEMPLATE_LABELS = {
   supermodel_vlog: "超模口播Vlog",
   supermodel_studio: "影棚硬照反差",
   supermodel_paparazzi: "狗仔街拍围堵",
+  supermodel_pool: "豪华泳池游泳",
+  supermodel_cn_llm: "中国超模碳基小模型",
 };
-const AUDIO_TEMPLATES = new Set(["supermodel_vlog", "supermodel_studio", "supermodel_paparazzi"]);
+const AUDIO_TEMPLATES = new Set(["supermodel_vlog", "supermodel_studio", "supermodel_paparazzi", "supermodel_pool", "supermodel_cn_llm"]);
 let audioTouched = false;
 audioEl?.addEventListener("change", () => {
   audioTouched = true;
@@ -673,6 +679,12 @@ document.addEventListener("click", (event) => {
     });
 });
 
+function setHtmlIfChanged(el, html) {
+  if (el.dataset.html === html) return;
+  el.dataset.html = html;
+  el.innerHTML = html;
+}
+
 function renderActive(current) {
   if (!current) {
     activePanel.classList.add("hidden");
@@ -708,12 +720,8 @@ function renderActive(current) {
     ${refBadgesHtml(current)}
     ${qualityBadgeHtml(current)}
   `;
-  activePromptEl.textContent = current.prompt || "";
-  const negHtml = negBlockHtml(current);
-  if (activeNegEl.dataset.html !== negHtml) {
-    activeNegEl.dataset.html = negHtml;
-    activeNegEl.innerHTML = negHtml;
-  }
+  setHtmlIfChanged(activePromptEl, promptBlockHtml(current));
+  setHtmlIfChanged(activeNegEl, negBlockHtml(current));
 }
 
 function renderQueue(queue) {
@@ -851,8 +859,80 @@ function buildHistoryCard(item) {
   return card;
 }
 
-function renderHistory(items) {
-  historyCount.textContent = `${items.length} 条`;
+function pad2(n) {
+  return String(n).padStart(2, "0");
+}
+
+function weekStartDate(date) {
+  const diffToMon = (date.getDay() + 6) % 7;
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate() - diffToMon);
+}
+
+function weekKeyOf(date) {
+  return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`;
+}
+
+function formatWeekLabel(start, now = new Date()) {
+  const end = new Date(start.getFullYear(), start.getMonth(), start.getDate() + 6);
+  const curStart = weekStartDate(now);
+  const diffDays = Math.round((curStart - start) / 86400000);
+  const sameYearAsNow = start.getFullYear() === now.getFullYear() && end.getFullYear() === now.getFullYear();
+  const startText = sameYearAsNow
+    ? `${pad2(start.getMonth() + 1)}/${pad2(start.getDate())}`
+    : `${start.getFullYear()}/${pad2(start.getMonth() + 1)}/${pad2(start.getDate())}`;
+  const endText =
+    start.getFullYear() === end.getFullYear()
+      ? `${pad2(end.getMonth() + 1)}/${pad2(end.getDate())}`
+      : `${end.getFullYear()}/${pad2(end.getMonth() + 1)}/${pad2(end.getDate())}`;
+  const range = `${startText}–${endText}`;
+  if (diffDays === 0) return `本周 · ${range}`;
+  if (diffDays === 7) return `上周 · ${range}`;
+  return range;
+}
+
+function groupHistoryByWeek(items, now = new Date()) {
+  const groups = new Map();
+  for (const item of items) {
+    const ts = Number(item?.created_at);
+    let key = "unknown";
+    let sortKey = -Infinity;
+    let label = "未知时间";
+    if (Number.isFinite(ts) && ts > 0) {
+      const start = weekStartDate(new Date(ts * 1000));
+      key = weekKeyOf(start);
+      sortKey = start.getTime();
+      label = formatWeekLabel(start, now);
+    }
+    let group = groups.get(key);
+    if (!group) {
+      group = { key, sortKey, label, items: [] };
+      groups.set(key, group);
+    }
+    group.items.push(item);
+  }
+  return Array.from(groups.values()).sort((a, b) => b.sortKey - a.sortKey);
+}
+
+function renderHistoryTabs(weeks) {
+  if (!historyTabsEl) return;
+  historyTabsEl.classList.toggle("hidden", !weeks.length);
+  if (!weeks.length) {
+    lastHistoryTabsSig = "";
+    historyTabsEl.innerHTML = "";
+    return;
+  }
+  const sig = JSON.stringify([activeHistoryWeek, weeks.map((w) => [w.key, w.label, w.items.length])]);
+  if (sig === lastHistoryTabsSig) return;
+  lastHistoryTabsSig = sig;
+  historyTabsEl.innerHTML = weeks
+    .map((w) => {
+      const active = w.key === activeHistoryWeek;
+      return `<button type="button" class="history-tab${active ? " active" : ""}" role="tab" aria-selected="${active ? "true" : "false"}" data-week="${escapeHtml(w.key)}">${escapeHtml(w.label)} <span class="history-tab-count">${w.items.length}</span></button>`;
+    })
+    .join("");
+}
+
+function renderHistoryCards(items) {
   if (!items.length) {
     if (!historyList.querySelector(".empty")) {
       historyList.innerHTML = `<div class="empty">还没有生成记录。输入 prompt 后点「加入队列生成」。</div>`;
@@ -893,6 +973,29 @@ function renderHistory(items) {
     }
     anchor = node.nextElementSibling;
   }
+}
+
+function renderHistory(items) {
+  lastHistoryItems = items || [];
+  if (!lastHistoryItems.length) {
+    activeHistoryWeek = "";
+    renderHistoryTabs([]);
+    historyCount.textContent = "0 条";
+    renderHistoryCards([]);
+    return;
+  }
+
+  const weeks = groupHistoryByWeek(lastHistoryItems);
+  if (!weeks.some((w) => w.key === activeHistoryWeek)) {
+    activeHistoryWeek = weeks[0].key;
+  }
+  const activeGroup = weeks.find((w) => w.key === activeHistoryWeek) || weeks[0];
+  renderHistoryTabs(weeks);
+  historyCount.textContent =
+    weeks.length > 1
+      ? `当周 ${activeGroup.items.length} 条 · 共 ${lastHistoryItems.length} 条`
+      : `${lastHistoryItems.length} 条`;
+  renderHistoryCards(activeGroup.items);
 }
 
 async function refreshStatus() {
@@ -1031,6 +1134,15 @@ historyList.addEventListener(
   },
   true
 );
+
+historyTabsEl?.addEventListener("click", (event) => {
+  const btn = event.target.closest("[data-week]");
+  if (!btn) return;
+  const week = btn.getAttribute("data-week");
+  if (!week || week === activeHistoryWeek) return;
+  activeHistoryWeek = week;
+  renderHistory(lastHistoryItems);
+});
 
 historyList.addEventListener("click", (event) => {
   const btn = event.target.closest("[data-delete]");

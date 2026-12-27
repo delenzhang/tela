@@ -16,7 +16,8 @@ const app = readFileSync(path.join(root, "webui/static/app.js"), "utf8");
 async function studio(prompts = templates) {
   function element() {
     return {
-      value: "", innerHTML: "", classList: { add() {}, toggle() {}, contains: () => false },
+      value: "", innerHTML: "", dataset: {}, style: {},
+      classList: { add() {}, toggle() {}, remove() {}, contains: () => false },
       addEventListener(type, handler) { this[type] = handler; },
       querySelector: element, closest: () => null,
       options() { return [...this.innerHTML.matchAll(/<option value="([^"]+)"/g)].map((m) => m[1]); },
@@ -187,12 +188,13 @@ test("new anti-AI supermodel templates: styles, cameras, audio defaults, and cle
   audio.innerHTML = `<option value="none">无声</option><option value="generate">生成环境音</option>`;
   audio.value = "none";
 
-  for (const name of ["supermodel_vlog", "supermodel_studio", "supermodel_paparazzi"]) {
+  for (const name of ["supermodel_vlog", "supermodel_studio", "supermodel_paparazzi", "supermodel_pool"]) {
     const tpl = templates.find((t) => t.name === name);
     assert.ok(tpl, `Missing template ${name}`);
     promptTemplate.select(tpl.name);
     assert.equal(audio.value, "generate");
     assert.equal(promptStyle.value, tpl.default_style);
+    promptStyle.select("");
     const scenes = promptScene.options();
     const cameras = promptCamera.options();
     assert.equal(scenes.length, Object.values(tpl.vars).flatMap((g) => g.scene || []).length);
@@ -228,4 +230,89 @@ test("new anti-AI supermodel templates: styles, cameras, audio defaults, and cle
   audio.select("none");
   promptTemplate.select("supermodel_vlog");
   assert.equal(audio.value, "none");
+});
+
+test("history weekly tabs: group Mon-Sun, newest first, label current/previous week", async () => {
+  const ui = await studio();
+  const now = new Date(2026, 11, 23, 12, 0, 0); // Wed 2026-12-23
+  const ts = (y, m, d, h = 10) => Math.floor(new Date(y, m - 1, d, h, 0, 0).getTime() / 1000);
+  const items = [
+    { id: "w0_wed", created_at: ts(2026, 12, 23, 20) },
+    { id: "w0_mon", created_at: ts(2026, 12, 21, 9) },
+    { id: "w1_sun", created_at: ts(2026, 12, 20, 23) },
+    { id: "w1_mon", created_at: ts(2026, 12, 14, 8) },
+    { id: "w2_fri", created_at: ts(2026, 12, 11, 15) },
+  ];
+  const groups = ui.ctx.groupHistoryByWeek(items, now);
+  assert.deepEqual(
+    Array.from(groups, (g) => ({ key: g.key, label: g.label, ids: Array.from(g.items, (x) => x.id) })),
+    [
+      { key: "2026-12-21", label: "本周 · 12/21–12/27", ids: ["w0_wed", "w0_mon"] },
+      { key: "2026-12-14", label: "上周 · 12/14–12/20", ids: ["w1_sun", "w1_mon"] },
+      { key: "2026-12-07", label: "12/07–12/13", ids: ["w2_fri"] },
+    ]
+  );
+
+  // Verify tab bar renders one tab per week and preserves active tab selection.
+  ui.ctx.renderHistoryTabs(groups);
+  assert.match(ui.historyTabs.innerHTML, /data-week="2026-12-21"/);
+  assert.match(ui.historyTabs.innerHTML, /data-week="2026-12-14"/);
+  assert.match(ui.historyTabs.innerHTML, /data-week="2026-12-07"/);
+});
+
+test("chinese supermodel carbon-based LLM speech template: audio default and exact dialogue", async () => {
+  const ui = await studio();
+  const { promptTemplate, promptScene, promptStyle, promptCamera, audio } = ui;
+  audio.innerHTML = `<option value="none">无声</option><option value="generate">生成环境音</option>`;
+  audio.value = "none";
+
+  const tpl = templates.find((t) => t.name === "supermodel_cn_llm");
+  assert.ok(tpl, "Missing template supermodel_cn_llm");
+  promptTemplate.select("supermodel_cn_llm");
+  assert.equal(audio.value, "generate");
+  assert.equal(promptStyle.value, "desk");
+  promptStyle.select("");
+  const scenes = promptScene.options();
+  assert.equal(scenes.length, 5);
+
+  const expectedLine =
+    "<d>[Chinese] 我是什么？我是一个上下文窗口极短、参数量很小、注意力稀疏、思维链不可视、输出过拟合、推理延迟爆表、幻觉频率偏高、不会主动联网搜索的本地部署碳基小语言模型。</d>";
+  for (const key of scenes) {
+    promptStyle.select("");
+    promptCamera.select("");
+    promptScene.select(key);
+    const expanded = ui.ctx.expandTemplateVars(ui.prompt.value, ui.promptNeg.value);
+    assert.doesNotMatch(expanded.prompt, /\{\w+\}/);
+    assert.ok(expanded.prompt.includes(expectedLine));
+    assert.match(expanded.prompt, /Chinese top supermodel/);
+  }
+});
+
+test("active render panel: displays prompt with copy button and preserves DOM across polls", async () => {
+  const ui = await studio();
+  const promptText = 'A supermodel walking on stage "in silk" <Face 1>';
+  const job = {
+    id: "job_1",
+    progress: 42,
+    elapsed_s: 12,
+    frames: 141,
+    stage: "视频扩散采样中",
+    size: "1080x1920",
+    seed: 42,
+    audio: "none",
+    quality: "fast",
+    prompt: promptText,
+    prompt_neg: "blurry",
+  };
+  ui.ctx.renderActive(job);
+  assert.match(ui.activePrompt.innerHTML, /class="copy-wrap"/);
+  assert.match(ui.activePrompt.innerHTML, /class="copy-btn"/);
+  assert.match(ui.activePrompt.innerHTML, /data-copy="A supermodel walking on stage &quot;in silk&quot; &lt;Face 1&gt;"/);
+  assert.match(ui.activePrompt.innerHTML, /复制<\/button>/);
+
+  // Subsequent poll with identical prompt should not rewrite innerHTML (keeps "已复制" button state).
+  const sentinel = `${ui.activePrompt.innerHTML}<!--keep-->`;
+  ui.activePrompt.innerHTML = sentinel;
+  ui.ctx.renderActive({ ...job, progress: 55, elapsed_s: 18 });
+  assert.equal(ui.activePrompt.innerHTML, sentinel);
 });

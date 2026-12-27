@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/styles.css?v=20261215a" />
+  <link rel="stylesheet" href="/styles.css?v=20261223a" />
 </head>
 <body>
   <div class="atmosphere" aria-hidden="true"></div>
@@ -24,7 +24,7 @@
       <div class="prompt-head">
         <label class="field-label" for="prompt">Prompt</label>
         <div class="prompt-template">
-          <select id="promptTemplate" aria-label="场景" title="选择大场景：T台走秀、后台化妆、超模自拍、场下场面、超模口播Vlog、影棚硬照反差、狗仔街拍围堵">
+          <select id="promptTemplate" aria-label="场景" title="选择大场景：T台走秀、后台化妆、超模自拍、场下场面、超模口播Vlog、影棚硬照反差、狗仔街拍围堵、豪华泳池游泳、中国超模碳基小模型">
             <option value="">（手动输入）</option>
           </select>
           <select id="promptStyle" class="hidden" aria-label="服装风格" title="和具体场景联动：换风格后，场景列表只保留这一风格">
@@ -204,7 +204,7 @@
         <div id="activeBar" class="progress-bar"></div>
       </div>
       <div id="activeMeta" class="meta-top"></div>
-      <p id="activePrompt" class="prompt-text"></p>
+      <div id="activePrompt"></div>
       <div id="activeNeg"></div>
     </section>
 
@@ -221,10 +221,11 @@
         <h2>生成历史</h2>
         <p id="historyCount">0 条</p>
       </div>
+      <div id="historyTabs" class="history-tabs hidden" role="tablist" aria-label="按周筛选历史记录"></div>
       <div id="historyList" class="history-list"></div>
     </section>
   </main>
 
-  <script src="/app.js?v=20261217a"></script>
+  <script src="/app.js?v=20261223c"></script>
 </body>
 </html>
